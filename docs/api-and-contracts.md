@@ -102,6 +102,9 @@ O Gossnab ingere eventos brutos emitidos pelas forjas em tempo real, sem que a e
 * **Autenticação:** Assinatura do webhook validada via segredo da SourceHut.
 * **Eventos Processados:** Builds do `builds.sr.ht` concluídos.
 
+#### 4.4 Auto-Registro de Webhooks
+* Ao cadastrar um novo aplicativo no Gossnab (`POST /api/v1/apps`), o Gossnab conecta-se à API da respectiva forja e provisiona automaticamente o webhook apontando para o endpoint correspondente com secret dedicado.
+
 ---
 
 ### 5. Fila Integrada em Tempo Real & Anti-Drift
