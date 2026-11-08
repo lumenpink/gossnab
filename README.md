@@ -22,6 +22,16 @@ O **Gossnab** atua como o ponto focal de estado e coordenação de todo o ecossi
 
 Para a especificação completa de contratos e modelos, consulte [docs/api-and-contracts.md](./docs/api-and-contracts.md).
 
+## 🐳 Conteinerização e Execução
+
+O Gossnab é distribuído como imagem OCI padronizada executando sob usuário sem privilégios (`1000:1000`):
+
+```bash
+docker compose up -d
+```
+
+A saúde do container é auditada via probe em `/healthz`.
+
 ## 📋 Conformidade GOST
 
 Este projeto adota a norma **[GOST](https://gost.2lp.in)** (Gosplan Standard for Technical Software) e o perfil **[Lilya](https://lilya.2lp.in)**.
