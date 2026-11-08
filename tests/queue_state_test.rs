@@ -7,7 +7,8 @@ use tower::ServiceExt;
 
 #[tokio::test]
 async fn test_queue_real_time_state_aggregation() {
-    let app = gossnab::app_router();
+    let state = std::sync::Arc::new(gossnab::models::AppState::default());
+    let app = gossnab::app_router_with_state(state.clone());
 
     // 1. Injeta job em fila via webhook Forgejo
     let job_payload = r#"{

@@ -1,8 +1,8 @@
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-/// Registro de um projeto gerenciado no ecossistema
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct App {
@@ -20,7 +20,6 @@ pub struct App {
     pub site_url: String,
 }
 
-/// Status de execução da esteira de integração contínua
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PipelineRun {
@@ -40,7 +39,6 @@ pub struct PipelineRun {
     pub duration_secs: u64,
 }
 
-/// Pacote efêmero armazenado no Generic Package Registry da forja aguardando a CD
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct StagingArtifact {
@@ -62,7 +60,6 @@ pub struct StagingArtifact {
     pub staging_download_url: String,
 }
 
-/// Notificação enviada pelo Kombinat ao concluir deploy e purga
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DeploymentEvent {
@@ -82,10 +79,10 @@ pub struct DeploymentEvent {
     pub nodes_updated: Vec<String>,
 }
 
-/// Visão panorâmica consolidada em tempo real da fila integrada
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct QueueItem {
+    pub job_id: String,
     #[schema(example = "lauda")]
     pub app: String,
     #[schema(example = "forgejo")]
@@ -103,4 +100,10 @@ pub struct QueueItem {
 pub struct QueueResponse {
     pub active_jobs_count: usize,
     pub queue: Vec<QueueItem>,
+}
+
+#[derive(Debug, Default)]
+pub struct AppState {
+    pub active_jobs: std::sync::RwLock<HashMap<String, QueueItem>>,
+    pub staging_artifacts: std::sync::RwLock<Vec<StagingArtifact>>,
 }
