@@ -183,11 +183,20 @@ pub fn app_router_with_state(state: Arc<AppState>) -> Router {
         .route("/api/v1/webhooks/forgejo", post(post_forgejo_webhook))
         .route("/api/v1/webhooks/github", post(post_github_webhook))
         .route("/api/v1/webhooks/sourcehut", post(post_sourcehut_webhook))
-        .route("/api/v1/openapi.yaml", get(|| async {
-            match openapi_yaml() {
-                Ok(yaml) => ([(axum::http::header::CONTENT_TYPE, "application/yaml")], yaml),
-                Err(e) => ([(axum::http::header::CONTENT_TYPE, "text/plain")], e.to_string()),
-            }
-        }))
+        .route(
+            "/api/v1/openapi.yaml",
+            get(|| async {
+                match openapi_yaml() {
+                    Ok(yaml) => (
+                        [(axum::http::header::CONTENT_TYPE, "application/yaml")],
+                        yaml,
+                    ),
+                    Err(e) => (
+                        [(axum::http::header::CONTENT_TYPE, "text/plain")],
+                        e.to_string(),
+                    ),
+                }
+            }),
+        )
         .with_state(state)
 }
