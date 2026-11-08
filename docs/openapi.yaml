@@ -6,6 +6,25 @@ info:
     name: GPL-3.0
   version: 1.0.0
 paths:
+  /api/v1/apps/{slug}/update:
+    get:
+      tags:
+      - crate
+      operationId: get_app_update
+      parameters:
+      - name: slug
+        in: path
+        description: Slug do aplicativo
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Informações de atualização para o app e canal solicitado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppUpdateResponse'
   /api/v1/artifacts/pending-cd:
     get:
       tags:
@@ -20,6 +39,18 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/StagingArtifact'
+  /api/v1/catalog:
+    get:
+      tags:
+      - crate
+      operationId: get_catalog
+      responses:
+        '200':
+          description: Catálogo consolidado de aplicativos publicados na Banca
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogResponse'
   /api/v1/events/deployment:
     post:
       tags:
@@ -118,6 +149,74 @@ components:
         slug:
           type: string
           example: lauda
+      additionalProperties: false
+    AppUpdateResponse:
+      type: object
+      required:
+      - app
+      - channel
+      - latest_version
+      - download_url
+      - sha256
+      - published_at
+      properties:
+        app:
+          type: string
+          example: lauda
+        channel:
+          type: string
+          example: stable
+        download_url:
+          type: string
+          example: https://banca.2lp.in/downloads/lauda/lauda-latest-x86_64-linux.tar.gz
+        latest_version:
+          type: string
+          example: 1.4.0
+        published_at:
+          type: string
+          example: 2026-11-08T11:50:00Z
+        sha256:
+          type: string
+          example: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+      additionalProperties: false
+    CatalogApp:
+      type: object
+      required:
+      - slug
+      - name
+      - description
+      - latest_version
+      - channel
+      - download_url
+      properties:
+        channel:
+          type: string
+          example: stable
+        description:
+          type: string
+          example: Editor e formatador tipográfico
+        download_url:
+          type: string
+          example: https://banca.2lp.in/downloads/lauda/lauda-latest-x86_64-linux.tar.gz
+        latest_version:
+          type: string
+          example: 1.4.0
+        name:
+          type: string
+          example: Lauda
+        slug:
+          type: string
+          example: lauda
+      additionalProperties: false
+    CatalogResponse:
+      type: object
+      required:
+      - apps
+      properties:
+        apps:
+          type: array
+          items:
+            $ref: '#/components/schemas/CatalogApp'
       additionalProperties: false
     DeploymentEvent:
       type: object

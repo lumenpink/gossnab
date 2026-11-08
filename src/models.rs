@@ -102,8 +102,49 @@ pub struct QueueResponse {
     pub queue: Vec<QueueItem>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AppUpdateResponse {
+    #[schema(example = "lauda")]
+    pub app: String,
+    #[schema(example = "stable")]
+    pub channel: String,
+    #[schema(example = "1.4.0")]
+    pub latest_version: String,
+    #[schema(example = "https://banca.2lp.in/downloads/lauda/lauda-latest-x86_64-linux.tar.gz")]
+    pub download_url: String,
+    #[schema(example = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")]
+    pub sha256: String,
+    #[schema(example = "2026-11-08T11:50:00Z")]
+    pub published_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CatalogApp {
+    #[schema(example = "lauda")]
+    pub slug: String,
+    #[schema(example = "Lauda")]
+    pub name: String,
+    #[schema(example = "Editor e formatador tipográfico")]
+    pub description: String,
+    #[schema(example = "1.4.0")]
+    pub latest_version: String,
+    #[schema(example = "stable")]
+    pub channel: String,
+    #[schema(example = "https://banca.2lp.in/downloads/lauda/lauda-latest-x86_64-linux.tar.gz")]
+    pub download_url: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CatalogResponse {
+    pub apps: Vec<CatalogApp>,
+}
+
 #[derive(Debug, Default)]
 pub struct AppState {
     pub active_jobs: std::sync::RwLock<HashMap<String, QueueItem>>,
     pub staging_artifacts: std::sync::RwLock<Vec<StagingArtifact>>,
+    pub deployments: std::sync::RwLock<Vec<DeploymentEvent>>,
 }

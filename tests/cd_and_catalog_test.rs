@@ -2,8 +2,8 @@ use axum::{
     body::to_bytes,
     http::{Request, StatusCode},
 };
-use gossnab::models::{AppState, DeploymentEvent, StagingArtifact};
 use gossnab::app_router_with_state;
+use gossnab::models::{AppState, DeploymentEvent, StagingArtifact};
 use std::sync::Arc;
 use tower::ServiceExt;
 use uuid::Uuid;
@@ -20,7 +20,8 @@ async fn test_pending_cd_and_deployment_events() {
         commit_sha: "a1b2c3d4e5f67890abcdef1234567890abcdef12".to_string(),
         file_name: "lauda-x86_64-linux.tar.gz".to_string(),
         sha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855".to_string(),
-        staging_download_url: "https://gambi.2lp.in/api/packages/lumen/generic/lauda/1.4.0/lauda.tar.gz".to_string(),
+        staging_download_url:
+            "https://gambi.2lp.in/api/packages/lumen/generic/lauda/1.4.0/lauda.tar.gz".to_string(),
     };
 
     // Insere artefato de teste na lista de staging
@@ -61,7 +62,9 @@ async fn test_pending_cd_and_deployment_events() {
         .uri("/api/v1/events/deployment")
         .method("POST")
         .header("Content-Type", "application/json")
-        .body(axum::body::Body::from(serde_json::to_string(&event).unwrap()))
+        .body(axum::body::Body::from(
+            serde_json::to_string(&event).unwrap(),
+        ))
         .unwrap();
 
     let res = app.clone().oneshot(req).await.unwrap();

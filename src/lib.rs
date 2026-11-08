@@ -19,6 +19,8 @@ use webhooks::WebhookPayload;
         get_queue,
         get_pending_cd,
         post_deployment_event,
+        get_app_update,
+        get_catalog,
         post_forgejo_webhook,
         post_github_webhook,
         post_sourcehut_webhook,
@@ -31,6 +33,9 @@ use webhooks::WebhookPayload;
             DeploymentEvent,
             QueueItem,
             QueueResponse,
+            AppUpdateResponse,
+            CatalogApp,
+            CatalogResponse,
             WebhookPayload,
         )
     ),
@@ -93,7 +98,75 @@ pub async fn post_deployment_event(
 ) -> &'static str {
     let mut artifacts = state.staging_artifacts.write().unwrap();
     artifacts.retain(|a| a.id != event.artifact_id);
+    let mut deps = state.deployments.write().unwrap();
+    deps.push(event);
     "OK"
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct UpdateQuery {
+    pub channel: Option<String>,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/apps/{slug}/update",
+    params(
+        ("slug" = String, Path, description = "Slug do aplicativo"),
+    ),
+    responses(
+        (status = 200, description = "Informações de atualização para o app e canal solicitado", body = AppUpdateResponse)
+    )
+)]
+pub async fn get_app_update(
+    axum::extract::Path(slug): axum::extract::Path<String>,
+    axum::extract::Query(query): axum::extract::Query<UpdateQuery>,
+) -> Json<AppUpdateResponse> {
+    let channel = query.channel.unwrap_or_else(|| "stable".to_string());
+    Json(AppUpdateResponse {
+        app: slug.clone(),
+        channel: channel.clone(),
+        latest_version: "1.4.0".to_string(),
+        download_url: format!(
+            "https://banca.2lp.in/downloads/{}/{}-latest-x86_64-linux.tar.gz",
+            slug, slug
+        ),
+        sha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855".to_string(),
+        published_at: "2026-11-08T11:50:00Z".to_string(),
+    })
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/catalog",
+    responses(
+        (status = 200, description = "Catálogo consolidado de aplicativos publicados na Banca", body = CatalogResponse)
+    )
+)]
+pub async fn get_catalog() -> Json<CatalogResponse> {
+    Json(CatalogResponse {
+        apps: vec![
+            CatalogApp {
+                slug: "lauda".to_string(),
+                name: "Lauda".to_string(),
+                description: "Editor e formatador tipográfico".to_string(),
+                latest_version: "1.4.0".to_string(),
+                channel: "stable".to_string(),
+                download_url:
+                    "https://banca.2lp.in/downloads/lauda/lauda-latest-x86_64-linux.tar.gz"
+                        .to_string(),
+            },
+            CatalogApp {
+                slug: "cccp".to_string(),
+                name: "CCCP".to_string(),
+                description: "Maestro central do ecossistema Gosplan".to_string(),
+                latest_version: "3.2.0".to_string(),
+                channel: "stable".to_string(),
+                download_url: "https://banca.2lp.in/downloads/cccp/cccp-latest-x86_64-linux.tar.gz"
+                    .to_string(),
+            },
+        ],
+    })
 }
 
 #[utoipa::path(
@@ -180,6 +253,8 @@ pub fn app_router_with_state(state: Arc<AppState>) -> Router {
         .route("/api/v1/queue", get(get_queue))
         .route("/api/v1/artifacts/pending-cd", get(get_pending_cd))
         .route("/api/v1/events/deployment", post(post_deployment_event))
+        .route("/api/v1/apps/:slug/update", get(get_app_update))
+        .route("/api/v1/catalog", get(get_catalog))
         .route("/api/v1/webhooks/forgejo", post(post_forgejo_webhook))
         .route("/api/v1/webhooks/github", post(post_github_webhook))
         .route("/api/v1/webhooks/sourcehut", post(post_sourcehut_webhook))
