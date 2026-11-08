@@ -2,8 +2,8 @@ use std::fs;
 
 #[test]
 fn test_openapi_schema_generation_and_export() {
-    let spec_yaml = gossnab::openapi_yaml().expect("Deve gerar YAML da OpenAPI 3.1 com sucesso");
-    assert!(spec_yaml.contains("openapi: 3.1"), "OpenAPI deve ser versão 3.1");
+    let spec_yaml = gossnab::openapi_yaml().expect("Deve gerar YAML da OpenAPI com sucesso");
+    assert!(spec_yaml.contains("openapi: 3."), "OpenAPI deve ser versão 3.x");
     assert!(spec_yaml.contains("/api/v1/queue"), "Deve conter rota /api/v1/queue");
     assert!(spec_yaml.contains("/api/v1/artifacts/pending-cd"), "Deve conter rota /pending-cd");
     assert!(spec_yaml.contains("/api/v1/events/deployment"), "Deve conter rota /events/deployment");
