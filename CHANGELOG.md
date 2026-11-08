@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **webhooks:** implementar ingestao multi-forja e rotas de webhooks (closes #4)
 - **contract:** implementar utoipa com exportacao de docs/openapi.yaml e validacao fail-fast (closes #7)
 - **spec:** definir especificacao formal da api e contratos openapi do gossnab (closes #3)
 - Inicialização do repositório em conformidade com o padrão GOST.
