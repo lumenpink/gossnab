@@ -16,6 +16,7 @@ use webhooks::WebhookPayload;
 #[derive(OpenApi)]
 #[openapi(
     paths(
+        get_healthz,
         get_queue,
         get_pending_cd,
         post_deployment_event,
@@ -54,6 +55,17 @@ pub struct ApiDoc;
 pub fn openapi_yaml() -> Result<String, serde_yaml::Error> {
     let doc = ApiDoc::openapi();
     doc.to_yaml()
+}
+
+#[utoipa::path(
+    get,
+    path = "/healthz",
+    responses(
+        (status = 200, description = "Probe de vitalidade e integridade do Gossnab")
+    )
+)]
+pub async fn get_healthz() -> &'static str {
+    "OK"
 }
 
 #[utoipa::path(
@@ -250,6 +262,7 @@ pub fn app_router() -> Router {
 pub fn app_router_with_state(state: Arc<AppState>) -> Router {
     Router::new()
         .merge(SwaggerUi::new("/swagger-ui").url("/api/v1/openapi.json", ApiDoc::openapi()))
+        .route("/healthz", get(get_healthz))
         .route("/api/v1/queue", get(get_queue))
         .route("/api/v1/artifacts/pending-cd", get(get_pending_cd))
         .route("/api/v1/events/deployment", post(post_deployment_event))

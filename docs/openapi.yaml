@@ -116,6 +116,14 @@ paths:
       responses:
         '202':
           description: Webhook SourceHut aceito para processamento assíncrono
+  /healthz:
+    get:
+      tags:
+      - crate
+      operationId: get_healthz
+      responses:
+        '200':
+          description: Probe de vitalidade e integridade do Gossnab
 components:
   schemas:
     App:
