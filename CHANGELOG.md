@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **api:** implementar endpoints para cd kombinat e catalogo dinamico da banca (closes #6)
 - **queue:** implementar motor de fila em tempo real e loop anti-drift (closes #5)
 - **webhooks:** implementar ingestao multi-forja e rotas de webhooks (closes #4)
 - **contract:** implementar utoipa com exportacao de docs/openapi.yaml e validacao fail-fast (closes #7)
