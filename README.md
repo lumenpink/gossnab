@@ -11,6 +11,15 @@ O **Gossnab** atua como o ponto focal de estado e coordenação de todo o ecossi
 4. **Coordenação da CD (Kombinat):** Listagem de artefatos efêmeros prontos para publicação externa (`GET /api/v1/artifacts/pending-cd`) e registro de deployments (`POST /api/v1/events/deployment`).
 5. **Catálogo Dinâmico e Auto-Update:** Substitui o antigo `catalog.json` estático e alimenta a vitrine da Banca e o protocolo XDG das CLIs.
 
+## 🚀 Endpoints Principais
+
+- `GET /api/v1/queue`: Fila unificada de CI/CD em tempo real.
+- `GET /api/v1/artifacts/pending-cd`: Listagem de artefatos em staging para despacho pelo Kombinat.
+- `POST /api/v1/events/deployment`: Registro de evento de conclusão de publicação e deploy.
+- `GET /api/v1/apps/{slug}/update`: Endpoint público de checagem de atualizações para CLIs.
+- `GET /api/v1/catalog`: Catálogo dinâmico consolidado de todos os pacotes publicados na Banca.
+- `GET /api/v1/openapi.yaml`: Especificação OpenAPI 3.1 canônica em YAML.
+
 Para a especificação completa de contratos e modelos, consulte [docs/api-and-contracts.md](./docs/api-and-contracts.md).
 
 ## 📋 Conformidade GOST
