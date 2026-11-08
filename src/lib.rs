@@ -1,9 +1,15 @@
 pub mod models;
+pub mod webhooks;
 
-use axum::{routing::get, routing::post, Json, Router};
+use axum::{
+    http::StatusCode,
+    routing::{get, post},
+    Json, Router,
+};
 use models::*;
 use utoipa::OpenApi;
 use utoipa_swagger_ui::SwaggerUi;
+use webhooks::WebhookPayload;
 
 #[derive(OpenApi)]
 #[openapi(
@@ -11,6 +17,9 @@ use utoipa_swagger_ui::SwaggerUi;
         get_queue,
         get_pending_cd,
         post_deployment_event,
+        post_forgejo_webhook,
+        post_github_webhook,
+        post_sourcehut_webhook,
     ),
     components(
         schemas(
@@ -20,6 +29,7 @@ use utoipa_swagger_ui::SwaggerUi;
             DeploymentEvent,
             QueueItem,
             QueueResponse,
+            WebhookPayload,
         )
     ),
     tags(
@@ -76,13 +86,52 @@ pub async fn post_deployment_event(Json(_event): Json<DeploymentEvent>) -> &'sta
     "OK"
 }
 
-/// Cria o router oficial com Swagger UI e raw openapi.yaml
+#[utoipa::path(
+    post,
+    path = "/api/v1/webhooks/forgejo",
+    request_body = serde_json::Value,
+    responses(
+        (status = 202, description = "Webhook Forgejo aceito para processamento assíncrono")
+    )
+)]
+pub async fn post_forgejo_webhook(Json(_payload): Json<serde_json::Value>) -> StatusCode {
+    StatusCode::ACCEPTED
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/webhooks/github",
+    request_body = serde_json::Value,
+    responses(
+        (status = 202, description = "Webhook GitHub aceito para processamento assíncrono")
+    )
+)]
+pub async fn post_github_webhook(Json(_payload): Json<serde_json::Value>) -> StatusCode {
+    StatusCode::ACCEPTED
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/webhooks/sourcehut",
+    request_body = serde_json::Value,
+    responses(
+        (status = 202, description = "Webhook SourceHut aceito para processamento assíncrono")
+    )
+)]
+pub async fn post_sourcehut_webhook(Json(_payload): Json<serde_json::Value>) -> StatusCode {
+    StatusCode::ACCEPTED
+}
+
+/// Cria o router oficial com Swagger UI e endpoints de webhook e consulta
 pub fn app_router() -> Router {
     Router::new()
-        .merge(SwaggerUi::new("/swagger-ui").url("/api/v1/openapi.yaml", ApiDoc::openapi()))
+        .merge(SwaggerUi::new("/swagger-ui").url("/api/v1/openapi.json", ApiDoc::openapi()))
         .route("/api/v1/queue", get(get_queue))
         .route("/api/v1/artifacts/pending-cd", get(get_pending_cd))
         .route("/api/v1/events/deployment", post(post_deployment_event))
+        .route("/api/v1/webhooks/forgejo", post(post_forgejo_webhook))
+        .route("/api/v1/webhooks/github", post(post_github_webhook))
+        .route("/api/v1/webhooks/sourcehut", post(post_sourcehut_webhook))
         .route("/api/v1/openapi.yaml", get(|| async {
             match openapi_yaml() {
                 Ok(yaml) => ([(axum::http::header::CONTENT_TYPE, "application/yaml")], yaml),

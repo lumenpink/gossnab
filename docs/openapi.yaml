@@ -46,6 +46,45 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/QueueResponse'
+  /api/v1/webhooks/forgejo:
+    post:
+      tags:
+      - crate
+      operationId: post_forgejo_webhook
+      requestBody:
+        content:
+          application/json:
+            schema: {}
+        required: true
+      responses:
+        '202':
+          description: Webhook Forgejo aceito para processamento assíncrono
+  /api/v1/webhooks/github:
+    post:
+      tags:
+      - crate
+      operationId: post_github_webhook
+      requestBody:
+        content:
+          application/json:
+            schema: {}
+        required: true
+      responses:
+        '202':
+          description: Webhook GitHub aceito para processamento assíncrono
+  /api/v1/webhooks/sourcehut:
+    post:
+      tags:
+      - crate
+      operationId: post_sourcehut_webhook
+      requestBody:
+        content:
+          application/json:
+            schema: {}
+        required: true
+      responses:
+        '202':
+          description: Webhook SourceHut aceito para processamento assíncrono
 components:
   schemas:
     App:
@@ -236,6 +275,11 @@ components:
           type: string
           example: 1.4.0
       additionalProperties: false
+    WebhookPayload:
+      oneOf:
+      - {}
+      - {}
+      - {}
 tags:
 - name: Gossnab
   description: Fonte Única da Verdade de Releases, Artefatos e Fila Integrada
