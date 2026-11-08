@@ -1,24 +1,24 @@
-# gossnab
+# Gossnab
 
-Fonte Unica da Verdade de Releases, Artefatos e Fila Integrada de CI/CD
+Fonte Única da Verdade (SSOT) de Releases, Artefatos de Staging e Fila Integrada de CI/CD do Ecossistema Gosplan.
+
+## 📋 Papel Arquitetural
+
+O **Gossnab** atua como o ponto focal de estado e coordenação de todo o ecossistema:
+1. **Fila Integrada de CI/CD em Tempo Real:** Consolidação instantânea de pipelines de múltiplas forjas (Gambi/Forgejo, GitHub, SourceHut) em uma visão panorâmica única (`GET /api/v1/queue`).
+2. **Recepção de Webhooks Multi-Forja:** Ponto exclusivo de ingress público para ingestão de eventos `workflow_job`, `workflow_run` e `package`.
+3. **Loop de Reconciliação Anti-Drift:** Polling agendado resiliente com cabeçalhos `ETag` e `If-Modified-Since` para prevenção de perda de eventos.
+4. **Coordenação da CD (Kombinat):** Listagem de artefatos efêmeros prontos para publicação externa (`GET /api/v1/artifacts/pending-cd`) e registro de deployments (`POST /api/v1/events/deployment`).
+5. **Catálogo Dinâmico e Auto-Update:** Substitui o antigo `catalog.json` estático e alimenta a vitrine da Banca e o protocolo XDG das CLIs.
+
+Para a especificação completa de contratos e modelos, consulte [docs/api-and-contracts.md](./docs/api-and-contracts.md).
 
 ## 📋 Conformidade GOST
 
-Este projeto adota a norma **[GOST](https://gost.2lp.in)** (Gosplan Standard for Technical Software).
+Este projeto adota a norma **[GOST](https://gost.2lp.in)** (Gosplan Standard for Technical Software) e o perfil **[Lilya](https://lilya.2lp.in)**.
 - **Versão GOST:** `2.0.0`
 - **Linguagens declaradas:** `rust`
 - **Licença:** `GPL-3.0`
-
-## 🚀 Como Iniciar
-
-```bash
-# Clonar o repositório
-git clone <url-do-repositorio>
-cd gossnab
-
-# Verificar conformidade
-cccp check
-```
 
 ## 📄 Licença
 
