@@ -209,3 +209,13 @@ Em estrita conformidade com a Seção 5 do GOSPLAN e Seção 8 do perfil Kollont
 * **Dockerfile Multi-Stage:** Compilação hermética com `target = "x86_64-unknown-linux-musl"` e runtime em imagem `alpine` enxuta.
 * **Usuário:** `user: "1000:1000"` mandatório.
 * **Orquestração:** Reside em `~/stacks/gossnab/compose.yaml` com volume persistente SQLite/PostgreSQL e probe ativa de saúde em `/healthz`.
+
+---
+
+### 9. Governança de Contratos OpenAPI 3.1 (`docs/openapi.yaml`)
+
+Em conformidade com a Seção 6 do GOSPLAN v1.0.0:
+* O Gossnab é o **provedor canônico** da especificação `docs/openapi.yaml`.
+* Todos os modelos e endpoints expostos utilizam anotações `utoipa` e `utoipa-swagger-ui`.
+* A suíte de testes de integração garante a paridade determinística de `docs/openapi.yaml` com as structs compiladas, falhando o CI em caso de divergência.
+* A interface Swagger UI fica disponível localmente em `/swagger-ui/` e o raw schema em `/api/v1/openapi.yaml`.
