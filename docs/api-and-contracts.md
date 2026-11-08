@@ -140,6 +140,7 @@ Retorna a visão panorâmica consolidada em tempo real para o Cockpit Mayak e da
 * Faz consultas a `/api/v1/repos/{owner}/{repo}/actions/runs` em cada forja cadastrada.
 * Utiliza cabeçalhos HTTP condicionais `If-None-Match` (`ETag`) e `If-Modified-Since` para evitar consumo de banda e rate limits.
 * Atualiza qualquer transição de estado que tenha sido perdida por instabilidades transientes de rede.
+* O estado em memória é sincronizado atomicamente via `RwLock`, garantindo leituras < 5ms em `GET /api/v1/queue`.
 
 ---
 
