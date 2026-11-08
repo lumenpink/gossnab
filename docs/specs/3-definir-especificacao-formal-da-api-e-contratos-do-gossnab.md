@@ -1,0 +1,211 @@
+# Especificação Técnica — Ticket #3
+## Arquitetura, Contratos Canônicos e API do Gossnab
+
+### 1. Escopo e Propósito
+O **Gossnab** (Órgão Central de Abastecimento e Estado do Ecossistema) atua como a Fonte Única da Verdade (SSOT) para:
+* **Fila Integrada de CI/CD em Tempo Real:** Consolidação de jobs e pipelines em execução através de múltiplas forjas (Gambi/Forgejo, GitHub, SourceHut).
+* **Inventário de Artefatos de Staging:** Controle do ciclo de vida de binários efêmeros produzidos pela esteira de CI aguardando despacho pela CD.
+* **Catálogo Central Dinâmico:** Substituto do antigo `catalog.json` estático, fornecendo metadados e versões para a Banca (`banca.2lp.in`).
+* **Protocolo de Auto-Update XDG:** Endpoint de consulta para ferramentas de linha de comando (`<slug> check-update` / `<slug> update`).
+* **Grafo de Cascata:** Mapeamento de dependências entre projetos upstream e downstream para orquestração de bumps pelo Kombinat.
+
+---
+
+### 2. Topologia de Rede e Postura de Segurança
+* **Ponto Único de Ingress Público:** O Gossnab é o **único serviço do plano de controle voltado para a internet**, protegido por gateway reverso (Cloudflare Tunnel / Traefik com TLS), aceitando requisições de webhooks externos e consultas públicas da Banca.
+* **Isolamento da CD (Kombinat):** O Kombinat opera estritamente na rede privada local, sem qualquer porta de escuta voltada para a internet. O Kombinat atua como cliente ativo unidirecional que consome tarefas do Gossnab via rede interna autenticada.
+
+---
+
+### 3. Modelo de Domínio e Entidades
+
+```
+┌─────────┐       ┌─────────────────┐       ┌───────────────────┐
+│   App   │◄──────┤   PipelineRun   │◄──────┤  StagingArtifact  │
+└────┬────┘       └─────────────────┘       └─────────┬─────────┘
+     │                                                │
+     │            ┌─────────────────┐                 │
+     └───────────►│     Release     │◄────────────────┘
+                  └────────┬────────┘
+                           │
+                  ┌────────▼────────┐
+                  │   Deployment    │
+                  └─────────────────┘
+```
+
+#### 3.1 `App`
+Representa um projeto gerenciado no ecossistema:
+* `slug`: Identificador único (ex.: `"lauda"`, `"cccp"`, `"kombinat"`).
+* `name`: Nome legível de exibição.
+* `description`: Descrição sumária do propósito do aplicativo.
+* `primary_forge`: URL da forja canônica (ex.: `"https://gambi.2lp.in/lumen/lauda"`).
+* `mirrors`: Lista de espelhos passivos (`["https://github.com/lumenpink/lauda"]`).
+* `site_url`: URL da vitrine web (ex.: `"https://lauda.2lp.in"`).
+
+#### 3.2 `PipelineRun`
+Instância de execução na esteira de integração contínua:
+* `run_id`: ID numérico ou hash da execução emitido pela forja.
+* `forge`: Identificador da forja (`"forgejo"`, `"github"`, `"sourcehut"`).
+* `app`: Slug do projeto associado.
+* `commit_sha`: Hash Git SHA-1/SHA-256 de 40 caracteres do commit testado.
+* `ref`: Referência Git (`"refs/heads/main"`, `"refs/tags/v1.2.0"`).
+* `status`: Estado atual (`"queued"`, `"in_progress"`, `"success"`, `"failure"`).
+* `started_at`: Timestamp UTC de início.
+* `duration_secs`: Duração total em segundos.
+
+#### 3.3 `StagingArtifact`
+Pacote efêmero armazenado no Generic Package Registry da forja aguardando a CD:
+* `id`: UUID do artefato.
+* `app`: Slug do projeto.
+* `version`: Versão semântica (ex.: `"1.4.0"` ou `"1.4.0-dev.1+20261108.c4d5e6f"`).
+* `channel`: Canal de distribuição (`"stable"` ou `"dev"`).
+* `commit_sha`: Commit associado.
+* `file_name`: Nome do arquivo compilado (ex.: `"lauda-x86_64-linux.tar.gz"`).
+* `sha256`: Hash SHA-256 canônico gerado hermeticamente pela CI.
+* `staging_url`: URL de download no Generic Package Registry da Gambi.
+* `status`: `"pending_cd"` | `"processed"` | `"purged"`.
+
+#### 3.4 `Release`
+Registro imutável consolidado após a publicação externa definitiva na Banca (Cloudflare R2):
+* `app`: Slug do projeto.
+* `version`: Versão SemVer 2.0.
+* `channel`: `"stable"` (retém últimas 5) ou `"dev"` (retém últimas 10).
+* `published_at`: Timestamp UTC de publicação.
+* `assets`: Lista de artefatos com seus respectivos SHA-256 e URLs na Banca.
+
+#### 3.5 `Deployment`
+Histórico de atualizações de servidores conteinerizados orquestradas pelo Kombinat:
+* `app`: Slug do serviço implantado.
+* `version`: Tag da imagem implantada.
+* `nodes`: Lista de servidores atualizados (`["obizero"]`, `["obione", "obitwo"]`).
+* `status`: `"success"` | `"rollback"`.
+* `deployed_at`: Timestamp UTC da conclusão.
+
+---
+
+### 4. Endpoints de Ingestão de Webhooks (Multi-Forja)
+
+O Gossnab ingere eventos brutos emitidos pelas forjas em tempo real, sem que a esteira precise de passos acoplados:
+
+#### 4.1 `POST /api/v1/webhooks/forgejo`
+* **Autenticação:** Header `X-Gitea-Signature` ou `X-Forgejo-Signature` validado via HMAC-SHA256 com segredo cadastrado.
+* **Eventos Processados:**
+  * `workflow_job`: Atualiza estados granulares de fila (`queued`, `in_progress`, `completed`).
+  * `workflow_run`: Registra a conclusão da esteira com veredito final (`success` ou `failure`).
+  * `package`: Identifica a publicação de novo artefato no Generic Package Registry e cria o registro em `StagingArtifact` com status `pending_cd`.
+
+#### 4.2 `POST /api/v1/webhooks/github`
+* **Autenticação:** Header `X-Hub-Signature-256`.
+* **Eventos Processados:** `workflow_job`, `workflow_run`, `release`.
+
+#### 4.3 `POST /api/v1/webhooks/sourcehut`
+* **Autenticação:** Assinatura do webhook validada via segredo da SourceHut.
+* **Eventos Processados:** Builds do `builds.sr.ht` concluídos.
+
+---
+
+### 5. Fila Integrada em Tempo Real & Anti-Drift
+
+#### 5.1 Fila Unificada (`GET /api/v1/queue`)
+Retorna a visão panorâmica consolidada em tempo real para o Cockpit Mayak e dashboards:
+```json
+{
+  "active_jobs_count": 2,
+  "queue": [
+    {
+      "app": "lauda",
+      "forge": "forgejo",
+      "status": "in_progress",
+      "job": "build-binaries",
+      "commit": "a1b2c3d",
+      "started_at": "2026-11-08T11:45:00Z"
+    },
+    {
+      "app": "cccp",
+      "forge": "forgejo",
+      "status": "queued",
+      "job": "test-suite",
+      "commit": "f4e5d6a",
+      "started_at": "2026-11-08T11:47:12Z"
+    }
+  ]
+}
+```
+
+#### 5.2 Loop de Reconciliação Anti-Drift
+* Rotina periódica em background a cada $N$ minutos (padrão: 15 min).
+* Faz consultas a `/api/v1/repos/{owner}/{repo}/actions/runs` em cada forja cadastrada.
+* Utiliza cabeçalhos HTTP condicionais `If-None-Match` (`ETag`) e `If-Modified-Since` para evitar consumo de banda e rate limits.
+* Atualiza qualquer transição de estado que tenha sido perdida por instabilidades transientes de rede.
+
+---
+
+### 6. Contratos de API para a CD (Kombinat)
+
+Acesso restrito à rede privada interna, autenticado por token `Authorization: Bearer <GOSSNAB_INTERNAL_TOKEN>`:
+
+#### 6.1 `GET /api/v1/artifacts/pending-cd`
+Retorna todos os artefatos em staging prontos para despacho:
+```json
+[
+  {
+    "id": "550e8400-e29b-41d4-a716-446655440000",
+    "app": "lauda",
+    "version": "1.4.0",
+    "channel": "stable",
+    "commit_sha": "a1b2c3d4e5f67890abcdef1234567890abcdef12",
+    "file_name": "lauda-x86_64-linux.tar.gz",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "staging_download_url": "https://gambi.2lp.in/api/packages/lumen/generic/lauda/1.4.0/lauda-x86_64-linux.tar.gz"
+  }
+]
+```
+
+#### 6.2 `POST /api/v1/events/deployment`
+Notificação enviada pelo Kombinat após concluir a publicação externa e a implantação nos servidores:
+```json
+{
+  "artifact_id": "550e8400-e29b-41d4-a716-446655440000",
+  "app": "lauda",
+  "version": "1.4.0",
+  "channel": "stable",
+  "status": "success",
+  "staging_purged": true,
+  "nodes_updated": ["obizero"]
+}
+```
+* **Efeito no Gossnab:**
+  1. Marca o `StagingArtifact` como `purged`.
+  2. Registra o `Release` definitivo aplicando a cota de retenção (expurgando as mais antigas além das 5 estáveis / 10 dev).
+  3. Registra o `Deployment` no histórico de nós.
+
+---
+
+### 7. Contratos de API para a Vitrine e Clientes (Banca & CLIs)
+
+Endpoints públicos de alta performance em cache:
+
+#### 7.1 `GET /api/v1/apps/{slug}/update?channel={stable|dev}`
+Suporta o subcomando de auto-atualização do perfil Kollontai (`<slug> check-update` / `<slug> update`):
+```json
+{
+  "app": "lauda",
+  "channel": "stable",
+  "latest_version": "1.4.0",
+  "download_url": "https://banca.2lp.in/downloads/lauda/lauda-latest-x86_64-linux.tar.gz",
+  "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "published_at": "2026-11-08T11:50:00Z"
+}
+```
+
+#### 7.2 `GET /api/v1/catalog`
+Alimenta dinamicamente a vitrine web da Banca (`banca.2lp.in`), listando todos os aplicativos, canais ativos, contagem de downloads e histórico auditado.
+
+---
+
+### 8. Conteinerização e Implantação (`compose.yaml`)
+
+Em estrita conformidade com a Seção 5 do GOSPLAN e Seção 8 do perfil Kollontai:
+* **Dockerfile Multi-Stage:** Compilação hermética com `target = "x86_64-unknown-linux-musl"` e runtime em imagem `alpine` enxuta.
+* **Usuário:** `user: "1000:1000"` mandatório.
+* **Orquestração:** Reside em `~/stacks/gossnab/compose.yaml` com volume persistente SQLite/PostgreSQL e probe ativa de saúde em `/healthz`.
