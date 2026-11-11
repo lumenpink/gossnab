@@ -358,14 +358,8 @@ pub fn app_router_with_state(state: Arc<AppState>) -> Router {
         .route("/api/v1/apps/:slug/update", get(get_app_update))
         .route("/api/v1/catalog", get(get_catalog))
         .route("/api/v1/catalog/ingest", post(post_catalog_ingest))
-        .route(
-            "/api/v1/repos/:owner/:repo/hooks",
-            post(post_repo_hook),
-        )
-        .route(
-            "/api/v1/repos/:owner/:repo/health",
-            get(get_repo_health),
-        )
+        .route("/api/v1/repos/:owner/:repo/hooks", post(post_repo_hook))
+        .route("/api/v1/repos/:owner/:repo/health", get(get_repo_health))
         .route("/api/v1/webhooks/forgejo", post(post_forgejo_webhook))
         .route("/api/v1/webhooks/github", post(post_github_webhook))
         .route("/api/v1/webhooks/sourcehut", post(post_sourcehut_webhook))

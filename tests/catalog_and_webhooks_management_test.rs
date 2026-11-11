@@ -54,7 +54,11 @@ async fn test_catalog_ingestion_and_repo_retrieval() {
 
     let body_bytes = to_bytes(res.into_body(), usize::MAX).await.unwrap();
     let body_str = String::from_utf8(body_bytes.to_vec()).unwrap();
-    assert!(body_str.contains("test-app"), "Catalog must contain ingested repo: {}", body_str);
+    assert!(
+        body_str.contains("test-app"),
+        "Catalog must contain ingested repo: {}",
+        body_str
+    );
 }
 
 #[tokio::test]
@@ -72,9 +76,7 @@ async fn test_repo_webhook_registration_and_health_check() {
         .uri("/api/v1/repos/lumen/test-app/hooks")
         .method("POST")
         .header("Content-Type", "application/json")
-        .body(axum::body::Body::from(
-            serde_json::to_string(&reg).unwrap(),
-        ))
+        .body(axum::body::Body::from(serde_json::to_string(&reg).unwrap()))
         .unwrap();
 
     let res = app.clone().oneshot(req).await.unwrap();
@@ -132,5 +134,8 @@ fn test_mutation_repo_entry_rejects_unknown_fields() {
     }"#;
 
     let res: Result<RepoEntry, _> = serde_json::from_str(json_with_unknown);
-    assert!(res.is_err(), "RepoEntry must reject unknown fields fail-fast");
+    assert!(
+        res.is_err(),
+        "RepoEntry must reject unknown fields fail-fast"
+    );
 }
