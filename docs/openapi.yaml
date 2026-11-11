@@ -46,11 +46,27 @@ paths:
       operationId: get_catalog
       responses:
         '200':
-          description: Catálogo consolidado de aplicativos publicados na Banca
+          description: Catálogo consolidado de aplicativos e repositórios do ecossistema
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/CatalogResponse'
+  /api/v1/catalog/ingest:
+    post:
+      tags:
+      - crate
+      operationId: post_catalog_ingest
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: '#/components/schemas/RepoEntry'
+        required: true
+      responses:
+        '200':
+          description: Ingestão de repositórios no catálogo concluída
   /api/v1/events/deployment:
     post:
       tags:
@@ -77,6 +93,58 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/QueueResponse'
+  /api/v1/repos/{owner}/{repo}/health:
+    get:
+      tags:
+      - crate
+      operationId: get_repo_health
+      parameters:
+      - name: owner
+        in: path
+        description: Proprietário ou organização do repositório
+        required: true
+        schema:
+          type: string
+      - name: repo
+        in: path
+        description: Nome do repositório
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Diagnóstico de saúde e estado do repositório
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RepoHealthResponse'
+  /api/v1/repos/{owner}/{repo}/hooks:
+    post:
+      tags:
+      - crate
+      operationId: post_repo_hook
+      parameters:
+      - name: owner
+        in: path
+        description: Proprietário ou organização do repositório
+        required: true
+        schema:
+          type: string
+      - name: repo
+        in: path
+        description: Nome do repositório
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RepoHookRegistration'
+        required: true
+      responses:
+        '201':
+          description: Webhook do repositório cadastrado com sucesso
   /api/v1/webhooks/forgejo:
     post:
       tags:
@@ -225,6 +293,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/CatalogApp'
+        repos:
+          type: array
+          items:
+            $ref: '#/components/schemas/RepoEntry'
       additionalProperties: false
     DeploymentEvent:
       type: object
@@ -341,6 +413,100 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/QueueItem'
+      additionalProperties: false
+    RepoCiStatus:
+      type: object
+      required:
+      - name
+      - status
+      properties:
+        description:
+          type: string
+          nullable: true
+        name:
+          type: string
+        status:
+          type: string
+        target_url:
+          type: string
+          nullable: true
+        updated_at:
+          type: string
+          nullable: true
+      additionalProperties: false
+    RepoEntry:
+      type: object
+      required:
+      - name
+      - forge
+      - slug
+      properties:
+        aliases:
+          type: array
+          items:
+            type: string
+        canonical_url:
+          type: string
+          nullable: true
+        ci_status:
+          type: array
+          items:
+            $ref: '#/components/schemas/RepoCiStatus'
+        description:
+          type: string
+        forge:
+          type: string
+        is_mirror:
+          type: boolean
+        is_upstream:
+          type: boolean
+        license:
+          type: string
+        name:
+          type: string
+        open_tickets:
+          type: integer
+          nullable: true
+          minimum: 0
+        server_host:
+          type: string
+          nullable: true
+        slug:
+          type: string
+        topics:
+          type: array
+          items:
+            type: string
+        website:
+          type: string
+      additionalProperties: false
+    RepoHealthResponse:
+      type: object
+      required:
+      - repo
+      - cataloged
+      - hooks_configured
+      - last_checked_at
+      properties:
+        cataloged:
+          type: boolean
+        hooks_configured:
+          type: boolean
+        last_checked_at:
+          type: string
+        repo:
+          type: string
+      additionalProperties: false
+    RepoHookRegistration:
+      type: object
+      properties:
+        events:
+          type: array
+          items:
+            type: string
+        target_url:
+          type: string
+          nullable: true
       additionalProperties: false
     StagingArtifact:
       type: object

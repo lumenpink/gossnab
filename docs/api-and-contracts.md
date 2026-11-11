@@ -223,3 +223,20 @@ Em conformidade com a Seção 6 do GOSPLAN v1.0.0:
 * Todos os modelos e endpoints expostos utilizam anotações `utoipa` e `utoipa-swagger-ui`.
 * A suíte de testes de integração garante a paridade determinística de `docs/openapi.yaml` com as structs compiladas, falhando o CI em caso de divergência.
 * A interface Swagger UI fica disponível localmente em `/swagger-ui/` e o raw schema em `/api/v1/openapi.yaml`.
+
+---
+
+### 10. Ingestão de Catálogo de Repositórios e Gestão de Webhooks (Ticket #8)
+
+#### 10.1 Ingestão Dinâmica (`POST /api/v1/catalog/ingest`)
+Permite ao Maestro (`cccp`) ou a rotinas de seed registrar o catálogo de repositórios do ecossistema:
+* Recebe um array de `RepoEntry` com metadados de cada projeto (`name`, `forge`, `slug`, `aliases`, `description`, `topics`, `license`, `website`, etc.).
+* Alimenta `AppState.catalog_repos`, que é servido dinamicamente via `GET /api/v1/catalog`.
+
+#### 10.2 Gestão de Webhooks por Repositório (`POST /api/v1/repos/{owner}/{repo}/hooks`)
+* Registra os eventos necessários para cada repositório individualmente.
+* Aponta os hooks para o ingress do Gossnab (`/api/v1/webhooks/forgejo`).
+
+#### 10.3 Health Check do Repositório (`GET /api/v1/repos/{owner}/{repo}/health`)
+* Fornece diagnóstico ao `cccp check` indicando se o projeto está catalogado e com webhooks ativos.
+* Preserva a auditoria do cliente sem expor tokens de administração da forja.

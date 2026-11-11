@@ -136,10 +136,73 @@ pub struct CatalogApp {
     pub download_url: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq, Eq, Default)]
+#[serde(deny_unknown_fields)]
+pub struct RepoCiStatus {
+    pub name: String,
+    pub status: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq, Eq, Default)]
+#[serde(deny_unknown_fields)]
+pub struct RepoEntry {
+    pub name: String,
+    pub forge: String,
+    pub slug: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aliases: Vec<String>,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub topics: Vec<String>,
+    #[serde(default)]
+    pub license: String,
+    #[serde(default)]
+    pub website: String,
+    #[serde(default)]
+    pub is_upstream: bool,
+    #[serde(default)]
+    pub is_mirror: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open_tickets: Option<usize>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ci_status: Vec<RepoCiStatus>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub canonical_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server_host: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RepoHookRegistration {
+    #[serde(default)]
+    pub events: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_url: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RepoHealthResponse {
+    pub repo: String,
+    pub cataloged: bool,
+    pub hooks_configured: bool,
+    pub last_checked_at: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CatalogResponse {
     pub apps: Vec<CatalogApp>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub repos: Vec<RepoEntry>,
 }
 
 #[derive(Debug, Default)]
@@ -147,4 +210,6 @@ pub struct AppState {
     pub active_jobs: std::sync::RwLock<HashMap<String, QueueItem>>,
     pub staging_artifacts: std::sync::RwLock<Vec<StagingArtifact>>,
     pub deployments: std::sync::RwLock<Vec<DeploymentEvent>>,
+    pub catalog_repos: std::sync::RwLock<HashMap<String, RepoEntry>>,
+    pub repo_hooks: std::sync::RwLock<HashMap<String, Vec<RepoHookRegistration>>>,
 }

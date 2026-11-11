@@ -22,6 +22,9 @@ use webhooks::WebhookPayload;
         post_deployment_event,
         get_app_update,
         get_catalog,
+        post_catalog_ingest,
+        post_repo_hook,
+        get_repo_health,
         post_forgejo_webhook,
         post_github_webhook,
         post_sourcehut_webhook,
@@ -37,6 +40,10 @@ use webhooks::WebhookPayload;
             AppUpdateResponse,
             CatalogApp,
             CatalogResponse,
+            RepoEntry,
+            RepoCiStatus,
+            RepoHookRegistration,
+            RepoHealthResponse,
             WebhookPayload,
         )
     ),
@@ -152,10 +159,17 @@ pub async fn get_app_update(
     get,
     path = "/api/v1/catalog",
     responses(
-        (status = 200, description = "Catálogo consolidado de aplicativos publicados na Banca", body = CatalogResponse)
+        (status = 200, description = "Catálogo consolidado de aplicativos e repositórios do ecossistema", body = CatalogResponse)
     )
 )]
-pub async fn get_catalog() -> Json<CatalogResponse> {
+pub async fn get_catalog(State(state): State<Arc<AppState>>) -> Json<CatalogResponse> {
+    let repos: Vec<RepoEntry> = state
+        .catalog_repos
+        .read()
+        .unwrap()
+        .values()
+        .cloned()
+        .collect();
     Json(CatalogResponse {
         apps: vec![
             CatalogApp {
@@ -178,6 +192,81 @@ pub async fn get_catalog() -> Json<CatalogResponse> {
                     .to_string(),
             },
         ],
+        repos,
+    })
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/catalog/ingest",
+    request_body = Vec<RepoEntry>,
+    responses(
+        (status = 200, description = "Ingestão de repositórios no catálogo concluída")
+    )
+)]
+pub async fn post_catalog_ingest(
+    State(state): State<Arc<AppState>>,
+    Json(repos): Json<Vec<RepoEntry>>,
+) -> StatusCode {
+    let mut catalog = state.catalog_repos.write().unwrap();
+    for repo in repos {
+        catalog.insert(repo.slug.clone(), repo);
+    }
+    StatusCode::OK
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/repos/{owner}/{repo}/hooks",
+    params(
+        ("owner" = String, Path, description = "Proprietário ou organização do repositório"),
+        ("repo" = String, Path, description = "Nome do repositório"),
+    ),
+    request_body = RepoHookRegistration,
+    responses(
+        (status = 201, description = "Webhook do repositório cadastrado com sucesso")
+    )
+)]
+pub async fn post_repo_hook(
+    State(state): State<Arc<AppState>>,
+    axum::extract::Path((owner, repo)): axum::extract::Path<(String, String)>,
+    Json(reg): Json<RepoHookRegistration>,
+) -> StatusCode {
+    let slug = format!("{}/{}", owner, repo);
+    let mut hooks = state.repo_hooks.write().unwrap();
+    hooks.entry(slug).or_default().push(reg);
+    StatusCode::CREATED
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/repos/{owner}/{repo}/health",
+    params(
+        ("owner" = String, Path, description = "Proprietário ou organização do repositório"),
+        ("repo" = String, Path, description = "Nome do repositório"),
+    ),
+    responses(
+        (status = 200, description = "Diagnóstico de saúde e estado do repositório", body = RepoHealthResponse)
+    )
+)]
+pub async fn get_repo_health(
+    State(state): State<Arc<AppState>>,
+    axum::extract::Path((owner, repo)): axum::extract::Path<(String, String)>,
+) -> Json<RepoHealthResponse> {
+    let slug = format!("{}/{}", owner, repo);
+    let cataloged = state.catalog_repos.read().unwrap().contains_key(&slug);
+    let hooks_configured = state
+        .repo_hooks
+        .read()
+        .unwrap()
+        .get(&slug)
+        .map(|h| !h.is_empty())
+        .unwrap_or(false);
+    Json(RepoHealthResponse {
+        repo: slug,
+        cataloged,
+        hooks_configured,
+        last_checked_at: chrono::Utc::now().to_rfc3339(),
     })
 }
 
@@ -268,6 +357,15 @@ pub fn app_router_with_state(state: Arc<AppState>) -> Router {
         .route("/api/v1/events/deployment", post(post_deployment_event))
         .route("/api/v1/apps/:slug/update", get(get_app_update))
         .route("/api/v1/catalog", get(get_catalog))
+        .route("/api/v1/catalog/ingest", post(post_catalog_ingest))
+        .route(
+            "/api/v1/repos/:owner/:repo/hooks",
+            post(post_repo_hook),
+        )
+        .route(
+            "/api/v1/repos/:owner/:repo/health",
+            get(get_repo_health),
+        )
         .route("/api/v1/webhooks/forgejo", post(post_forgejo_webhook))
         .route("/api/v1/webhooks/github", post(post_github_webhook))
         .route("/api/v1/webhooks/sourcehut", post(post_sourcehut_webhook))
