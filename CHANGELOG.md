@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **forges:** incorporar clientes de forjas remotas e subcomando `gossnab ticket` (closes #9)
+
+### Added
 - **docker:** conteinerizar gossnab com dockerfile multi-stage e compose (closes #2)
 - **api:** implementar endpoints para cd kombinat e catalogo dinamico da banca (closes #6)
 - **queue:** implementar motor de fila em tempo real e loop anti-drift (closes #5)

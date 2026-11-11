@@ -1,0 +1,78 @@
+use clap::Parser;
+use gossnab::cli::{Cli, Commands, TicketAction};
+use std::path::PathBuf;
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let cli = Cli::parse();
+    let root = cli
+        .dir
+        .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
+
+    match cli.command {
+        Some(Commands::Serve(serve_args)) => {
+            let addr = format!("{}:{}", serve_args.host, serve_args.port);
+            println!("★ [GOSSNAB] Servidor e Daemon iniciando em http://{}", addr);
+            let listener = tokio::net::TcpListener::bind(&addr).await?;
+            axum::serve(listener, gossnab::app_router()).await?;
+        }
+        Some(Commands::Ticket(ticket_args)) => match ticket_args.action {
+            Some(TicketAction::List { state, limit }) => {
+                if let Err(e) = gossnab::tickets::cmd_ticket_list(&root, &state, limit) {
+                    eprintln!("Erro: {}", e);
+                    std::process::exit(1);
+                }
+            }
+            Some(TicketAction::Create {
+                title,
+                body,
+                labels,
+            }) => {
+                if let Err(e) = gossnab::tickets::cmd_ticket_create(&root, &title, &body, &labels) {
+                    eprintln!("Erro: {}", e);
+                    std::process::exit(1);
+                }
+            }
+            Some(TicketAction::Close { number, comment }) => {
+                if let Err(e) =
+                    gossnab::tickets::cmd_ticket_close(&root, number, comment.as_deref())
+                {
+                    eprintln!("Erro: {}", e);
+                    std::process::exit(1);
+                }
+            }
+            Some(TicketAction::Comment { number, body }) => {
+                if let Err(e) = gossnab::tickets::cmd_ticket_comment(&root, number, &body) {
+                    eprintln!("Erro: {}", e);
+                    std::process::exit(1);
+                }
+            }
+            Some(TicketAction::Sync { output, limit }) => {
+                if let Err(e) = gossnab::tickets::cmd_ticket_sync(&root, output.as_deref(), limit) {
+                    eprintln!("Erro: {}", e);
+                    std::process::exit(1);
+                }
+            }
+            None => {
+                if let Err(e) =
+                    gossnab::tickets::cmd_ticket_list(&root, &ticket_args.state, ticket_args.limit)
+                {
+                    eprintln!("Erro: {}", e);
+                    std::process::exit(1);
+                }
+            }
+        },
+        Some(Commands::Openapi) => {
+            println!("{}", gossnab::openapi_yaml()?);
+        }
+        None => {
+            // Comportamento padrão: inicia o daemon
+            let addr = "0.0.0.0:8080";
+            println!("★ [GOSSNAB] Servidor e Daemon iniciando em http://{}", addr);
+            let listener = tokio::net::TcpListener::bind(addr).await?;
+            axum::serve(listener, gossnab::app_router()).await?;
+        }
+    }
+
+    Ok(())
+}

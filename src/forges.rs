@@ -1,0 +1,773 @@
+//! Git Forge API client and remote URL detector (Codeberg, Forgejo, GitHub, GitLab).
+//! Pure Rust standalone HTTPS via `ureq`.
+
+use serde::{Deserialize, Serialize};
+use std::path::Path;
+use std::process::Command;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ForgeSoftware {
+    Forgejo,
+    GitHub,
+    GitLab,
+}
+
+impl std::fmt::Display for ForgeSoftware {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Forgejo => write!(f, "Forgejo"),
+            Self::GitHub => write!(f, "GitHub"),
+            Self::GitLab => write!(f, "GitLab"),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ForgeType {
+    Codeberg,
+    Tildegit,
+    Forgejo,
+    GitHub,
+    GitLab,
+}
+
+impl ForgeType {
+    pub fn software(&self) -> ForgeSoftware {
+        match self {
+            Self::Codeberg | Self::Tildegit | Self::Forgejo => ForgeSoftware::Forgejo,
+            Self::GitHub => ForgeSoftware::GitHub,
+            Self::GitLab => ForgeSoftware::GitLab,
+        }
+    }
+
+    pub fn default_host(&self) -> &'static str {
+        match self {
+            Self::Codeberg => "codeberg.org",
+            Self::Tildegit => "tildegit.org",
+            Self::Forgejo => "gambi.2lp.in",
+            Self::GitHub => "github.com",
+            Self::GitLab => "gitlab.com",
+        }
+    }
+}
+
+impl std::fmt::Display for ForgeType {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Codeberg => write!(f, "Codeberg"),
+            Self::Tildegit => write!(f, "TildeGit"),
+            Self::Forgejo => write!(f, "Forgejo"),
+            Self::GitHub => write!(f, "GitHub"),
+            Self::GitLab => write!(f, "GitLab"),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RepoForgeInfo {
+    pub provider: ForgeType,
+    pub host: String,
+    pub owner: String,
+    pub repo: String,
+}
+
+impl RepoForgeInfo {
+    pub fn new(provider: ForgeType, host: String, owner: String, repo: String) -> Self {
+        Self {
+            provider,
+            host,
+            owner,
+            repo,
+        }
+    }
+
+    pub fn forge_name(&self) -> &str {
+        match self.provider {
+            ForgeType::Codeberg => "Codeberg",
+            ForgeType::Tildegit => "TildeGit",
+            ForgeType::GitHub => "GitHub",
+            ForgeType::GitLab => "GitLab",
+            ForgeType::Forgejo => {
+                if self.host.contains("gambi.2lp.in") || self.host.contains("git.2lp.in") {
+                    "Gambi"
+                } else {
+                    "Forgejo"
+                }
+            }
+        }
+    }
+
+    pub fn repo_url(&self) -> String {
+        format!("https://{}/{}/{}", self.host, self.owner, self.repo)
+    }
+
+    pub fn api_base_url(&self) -> String {
+        match self.provider {
+            ForgeType::Codeberg | ForgeType::Tildegit | ForgeType::Forgejo => {
+                format!("https://{}/api/v1", self.host)
+            }
+            ForgeType::GitHub => "https://api.github.com".to_string(),
+            ForgeType::GitLab => format!("https://{}/api/v4", self.host),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ForgeIssue {
+    pub number: u64,
+    pub title: String,
+    pub state: String,
+    pub html_url: String,
+    pub body: String,
+    pub labels: Vec<String>,
+    pub created_at: String,
+    pub updated_at: String,
+    pub closed_at: Option<String>,
+    pub comments: Vec<ForgeComment>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ForgeComment {
+    pub id: u64,
+    pub author: String,
+    pub body: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+/// Parses git remote URL into provider, host, owner, and repo
+pub fn parse_remote_url(url: &str) -> Option<RepoForgeInfo> {
+    let clean = url.trim();
+    if clean.is_empty() {
+        return None;
+    }
+
+    let clean_lower = clean.to_ascii_lowercase();
+    let (host, path) = if clean_lower.starts_with("git@") {
+        let stripped = &clean[4..];
+        if let Some((h, p)) = stripped.split_once(':') {
+            (h, p)
+        } else if let Some((h, p)) = stripped.split_once('/') {
+            (h, p)
+        } else {
+            return None;
+        }
+    } else if clean_lower.starts_with("ssh://") {
+        let stripped = &clean[6..];
+        let without_user = if let Some((_, rest)) = stripped.split_once('@') {
+            rest
+        } else {
+            stripped
+        };
+        let (h_port, p) = without_user.split_once('/')?;
+        let host = if let Some((h, _)) = h_port.split_once(':') {
+            h
+        } else {
+            h_port
+        };
+        (host, p)
+    } else {
+        let stripped = if clean_lower.starts_with("https://") {
+            &clean[8..]
+        } else if clean_lower.starts_with("http://") {
+            &clean[7..]
+        } else {
+            return None;
+        };
+        let without_user = if let Some((_, rest)) = stripped.split_once('@') {
+            rest
+        } else {
+            stripped
+        };
+        without_user.split_once('/')?
+    };
+
+    let clean_path = path.trim_start_matches('/').trim_end_matches(".git");
+    let parts: Vec<&str> = clean_path.split('/').filter(|s| !s.is_empty()).collect();
+    if parts.len() < 2 {
+        return None;
+    }
+
+    let owner = parts[0].to_string();
+    let repo = parts[1..].join("/");
+
+    let host_lower = host.to_ascii_lowercase();
+    let provider = if host_lower.contains("codeberg.org") {
+        ForgeType::Codeberg
+    } else if host_lower.contains("tildegit.org") {
+        ForgeType::Tildegit
+    } else if host_lower.contains("github.com") {
+        ForgeType::GitHub
+    } else if host_lower.contains("gitlab") || host_lower.contains("framagit") {
+        ForgeType::GitLab
+    } else {
+        ForgeType::Forgejo
+    };
+
+    Some(RepoForgeInfo::new(provider, host.to_string(), owner, repo))
+}
+
+/// Detects the remote forge and coordinates from the git repository working dir
+pub fn detect_forge_from_dir(root: &Path) -> Result<RepoForgeInfo, String> {
+    let output = Command::new("git")
+        .args(["remote", "get-url", "origin"])
+        .current_dir(root)
+        .output()
+        .map_err(|e| format!("Failed to run 'git remote get-url origin': {}", e))?;
+
+    if !output.status.success() {
+        return Err("No 'origin' remote found in repository".to_string());
+    }
+
+    let url = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    parse_remote_url(&url).ok_or_else(|| format!("Could not parse remote URL '{}'", url))
+}
+
+pub fn host_to_token_env_var(host: &str) -> String {
+    let upper = host.to_ascii_uppercase();
+    let sanitized: String = upper
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .collect();
+    format!("{}_TOKEN", sanitized)
+}
+
+pub fn resolve_token_for_host(host: &str, provider: ForgeType) -> Option<String> {
+    let host_var = host_to_token_env_var(host);
+    if let Ok(tok) = std::env::var(&host_var) {
+        if !tok.trim().is_empty() {
+            return Some(tok.trim().to_string());
+        }
+    }
+
+    match provider {
+        ForgeType::Codeberg => {
+            for var in &["CODEBERG_TOKEN", "TEA_TOKEN"] {
+                if let Ok(tok) = std::env::var(var) {
+                    if !tok.trim().is_empty() {
+                        return Some(tok.trim().to_string());
+                    }
+                }
+            }
+        }
+        ForgeType::Tildegit => {
+            for var in &["TILDEGIT_TOKEN", "TEA_TOKEN"] {
+                if let Ok(tok) = std::env::var(var) {
+                    if !tok.trim().is_empty() {
+                        return Some(tok.trim().to_string());
+                    }
+                }
+            }
+        }
+        ForgeType::Forgejo => {
+            for var in &["FORGEJO_TOKEN", "GITEA_TOKEN", "TEA_TOKEN"] {
+                if let Ok(tok) = std::env::var(var) {
+                    if !tok.trim().is_empty() {
+                        return Some(tok.trim().to_string());
+                    }
+                }
+            }
+        }
+        ForgeType::GitHub => {
+            for var in &["GITHUB_TOKEN", "GH_TOKEN"] {
+                if let Ok(tok) = std::env::var(var) {
+                    if !tok.trim().is_empty() {
+                        return Some(tok.trim().to_string());
+                    }
+                }
+            }
+        }
+        ForgeType::GitLab => {
+            for var in &["GITLAB_TOKEN", "GL_TOKEN"] {
+                if let Ok(tok) = std::env::var(var) {
+                    if !tok.trim().is_empty() {
+                        return Some(tok.trim().to_string());
+                    }
+                }
+            }
+        }
+    }
+
+    load_token_from_tea_config(host)
+}
+
+pub fn load_token_from_tea_config(host: &str) -> Option<String> {
+    let home = std::env::var("HOME").ok()?;
+    let config_path = Path::new(&home).join(".config/tea/config.yml");
+    let content = std::fs::read_to_string(config_path).ok()?;
+    parse_tea_token_from_yaml(&content, host)
+}
+
+pub fn parse_tea_token_from_yaml(yaml: &str, target_host: &str) -> Option<String> {
+    let parsed: serde_yaml::Value = serde_yaml::from_str(yaml).ok()?;
+    let logins = parsed.get("logins")?.as_sequence()?;
+    for login in logins {
+        let url_str = login.get("url").and_then(|u| u.as_str()).unwrap_or("");
+        let name_str = login.get("name").and_then(|n| n.as_str()).unwrap_or("");
+        if url_str.contains(target_host) || name_str.eq_ignore_ascii_case(target_host) {
+            if let Some(token) = login.get("token").and_then(|t| t.as_str()) {
+                return Some(token.to_string());
+            }
+        }
+    }
+    None
+}
+
+pub struct ForgeClient {
+    agent: ureq::Agent,
+}
+
+impl Default for ForgeClient {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ForgeClient {
+    pub fn new() -> Self {
+        let config = ureq::config::Config::builder()
+            .timeout_global(Some(std::time::Duration::from_secs(10)))
+            .build();
+        let agent = ureq::Agent::new_with_config(config);
+        Self { agent }
+    }
+
+    pub fn fetch_issues(
+        &self,
+        info: &RepoForgeInfo,
+        state: &str,
+        limit: usize,
+    ) -> Result<Vec<ForgeIssue>, String> {
+        let api_url = match info.provider {
+            ForgeType::Codeberg | ForgeType::Tildegit | ForgeType::Forgejo => {
+                let s = if state == "all" {
+                    "all"
+                } else if state == "closed" {
+                    "closed"
+                } else {
+                    "open"
+                };
+                format!(
+                    "https://{}/api/v1/repos/{}/{}/issues?state={}&type=issues&limit={}",
+                    info.host, info.owner, info.repo, s, limit
+                )
+            }
+            ForgeType::GitHub => {
+                let s = if state == "all" {
+                    "all"
+                } else if state == "closed" {
+                    "closed"
+                } else {
+                    "open"
+                };
+                format!(
+                    "https://api.github.com/repos/{}/{}/issues?state={}&per_page={}",
+                    info.owner, info.repo, s, limit
+                )
+            }
+            ForgeType::GitLab => {
+                let s = if state == "all" {
+                    "all"
+                } else if state == "closed" {
+                    "closed"
+                } else {
+                    "opened"
+                };
+                let enc_path = format!("{}%2F{}", info.owner, info.repo);
+                format!(
+                    "https://{}/api/v4/projects/{}/issues?state={}&per_page={}",
+                    info.host, enc_path, s, limit
+                )
+            }
+        };
+
+        let mut req = self
+            .agent
+            .get(&api_url)
+            .header("User-Agent", "gossnab/1.0.0")
+            .header("Accept", "application/json");
+
+        if let Some(token) = resolve_token_for_host(&info.host, info.provider) {
+            match info.provider {
+                ForgeType::Codeberg | ForgeType::Tildegit | ForgeType::Forgejo => {
+                    req = req.header("Authorization", &format!("token {}", token));
+                }
+                ForgeType::GitHub => {
+                    req = req.header("Authorization", &format!("Bearer {}", token));
+                }
+                ForgeType::GitLab => {
+                    req = req.header("PRIVATE-TOKEN", &token);
+                }
+            }
+        }
+
+        let resp = req
+            .call()
+            .map_err(|e| format!("Failed to fetch issues from {}: {}", api_url, e))?;
+
+        let body_str = resp
+            .into_body()
+            .read_to_string()
+            .map_err(|e| format!("Failed to read issues response: {}", e))?;
+
+        let val: serde_json::Value = serde_json::from_str(&body_str)
+            .map_err(|e| format!("Failed to parse issues JSON: {}", e))?;
+
+        parse_issues_json(&val, info.provider)
+    }
+
+    pub fn fetch_single_issue(
+        &self,
+        info: &RepoForgeInfo,
+        issue_number: u64,
+    ) -> Result<ForgeIssue, String> {
+        let api_url = match info.provider {
+            ForgeType::Codeberg | ForgeType::Tildegit | ForgeType::Forgejo => {
+                format!(
+                    "https://{}/api/v1/repos/{}/{}/issues/{}",
+                    info.host, info.owner, info.repo, issue_number
+                )
+            }
+            ForgeType::GitHub => {
+                format!(
+                    "https://api.github.com/repos/{}/{}/issues/{}",
+                    info.owner, info.repo, issue_number
+                )
+            }
+            ForgeType::GitLab => {
+                let enc_path = format!("{}%2F{}", info.owner, info.repo);
+                format!(
+                    "https://{}/api/v4/projects/{}/issues/{}",
+                    info.host, enc_path, issue_number
+                )
+            }
+        };
+
+        let mut req = self
+            .agent
+            .get(&api_url)
+            .header("User-Agent", "gossnab/1.0.0")
+            .header("Accept", "application/json");
+
+        if let Some(token) = resolve_token_for_host(&info.host, info.provider) {
+            match info.provider {
+                ForgeType::Codeberg | ForgeType::Tildegit | ForgeType::Forgejo => {
+                    req = req.header("Authorization", &format!("token {}", token));
+                }
+                ForgeType::GitHub => {
+                    req = req.header("Authorization", &format!("Bearer {}", token));
+                }
+                ForgeType::GitLab => {
+                    req = req.header("PRIVATE-TOKEN", &token);
+                }
+            }
+        }
+
+        let resp = req.call().map_err(|e| {
+            format!(
+                "Failed to fetch issue #{} from {}: {}",
+                issue_number, api_url, e
+            )
+        })?;
+
+        let body: serde_json::Value = resp
+            .into_body()
+            .read_json()
+            .map_err(|e| format!("Failed to parse issue JSON: {}", e))?;
+
+        parse_single_issue_json(&body).ok_or_else(|| "Failed to parse issue details".to_string())
+    }
+
+    pub fn create_issue(
+        &self,
+        info: &RepoForgeInfo,
+        title: &str,
+        body: &str,
+        labels: &[String],
+    ) -> Result<ForgeIssue, String> {
+        let token = resolve_token_for_host(&info.host, info.provider).ok_or_else(|| {
+            format!(
+                "Authentication token required to create issue on {}",
+                info.host
+            )
+        })?;
+
+        let api_url = match info.provider {
+            ForgeType::Codeberg | ForgeType::Tildegit | ForgeType::Forgejo => {
+                format!(
+                    "https://{}/api/v1/repos/{}/{}/issues",
+                    info.host, info.owner, info.repo
+                )
+            }
+            ForgeType::GitHub => {
+                format!(
+                    "https://api.github.com/repos/{}/{}/issues",
+                    info.owner, info.repo
+                )
+            }
+            ForgeType::GitLab => {
+                let enc_path = format!("{}%2F{}", info.owner, info.repo);
+                format!("https://{}/api/v4/projects/{}/issues", info.host, enc_path)
+            }
+        };
+
+        let payload = serde_json::json!({
+            "title": title,
+            "body": body,
+            "labels": labels,
+        });
+
+        let mut req = self
+            .agent
+            .post(&api_url)
+            .header("User-Agent", "gossnab/1.0.0")
+            .header("Accept", "application/json")
+            .header("Content-Type", "application/json");
+
+        match info.provider {
+            ForgeType::Codeberg | ForgeType::Tildegit | ForgeType::Forgejo => {
+                req = req.header("Authorization", &format!("token {}", token));
+            }
+            ForgeType::GitHub => {
+                req = req.header("Authorization", &format!("Bearer {}", token));
+            }
+            ForgeType::GitLab => {
+                req = req.header("PRIVATE-TOKEN", &token);
+            }
+        }
+
+        let resp = req
+            .send_json(payload)
+            .map_err(|e| format!("Failed to create issue on {}: {}", api_url, e))?;
+
+        let body: serde_json::Value = resp
+            .into_body()
+            .read_json()
+            .map_err(|e| format!("Failed to parse created issue response: {}", e))?;
+
+        parse_single_issue_json(&body).ok_or_else(|| "Failed to parse issue output".to_string())
+    }
+
+    pub fn close_issue(&self, info: &RepoForgeInfo, issue_number: u64) -> Result<(), String> {
+        let token = resolve_token_for_host(&info.host, info.provider).ok_or_else(|| {
+            format!(
+                "Authentication token required to close issue on {}",
+                info.host
+            )
+        })?;
+
+        let api_url = match info.provider {
+            ForgeType::Codeberg | ForgeType::Tildegit | ForgeType::Forgejo => {
+                format!(
+                    "https://{}/api/v1/repos/{}/{}/issues/{}",
+                    info.host, info.owner, info.repo, issue_number
+                )
+            }
+            ForgeType::GitHub => {
+                format!(
+                    "https://api.github.com/repos/{}/{}/issues/{}",
+                    info.owner, info.repo, issue_number
+                )
+            }
+            ForgeType::GitLab => {
+                let enc_path = format!("{}%2F{}", info.owner, info.repo);
+                format!(
+                    "https://{}/api/v4/projects/{}/issues/{}",
+                    info.host, enc_path, issue_number
+                )
+            }
+        };
+
+        let payload = match info.provider {
+            ForgeType::GitLab => serde_json::json!({ "state_event": "close" }),
+            _ => serde_json::json!({ "state": "closed" }),
+        };
+
+        let mut req = self
+            .agent
+            .patch(&api_url)
+            .header("User-Agent", "gossnab/1.0.0")
+            .header("Accept", "application/json")
+            .header("Content-Type", "application/json");
+
+        match info.provider {
+            ForgeType::Codeberg | ForgeType::Tildegit | ForgeType::Forgejo => {
+                req = req.header("Authorization", &format!("token {}", token));
+            }
+            ForgeType::GitHub => {
+                req = req.header("Authorization", &format!("Bearer {}", token));
+            }
+            ForgeType::GitLab => {
+                req = req.header("PRIVATE-TOKEN", &token);
+            }
+        }
+
+        req.send_json(payload).map_err(|e| {
+            format!(
+                "Failed to close issue #{} on {}: {}",
+                issue_number, api_url, e
+            )
+        })?;
+
+        Ok(())
+    }
+
+    pub fn create_comment(
+        &self,
+        info: &RepoForgeInfo,
+        issue_number: u64,
+        body: &str,
+    ) -> Result<(), String> {
+        let token = resolve_token_for_host(&info.host, info.provider)
+            .ok_or_else(|| format!("Authentication token required to comment on {}", info.host))?;
+
+        let api_url = match info.provider {
+            ForgeType::Codeberg | ForgeType::Tildegit | ForgeType::Forgejo => {
+                format!(
+                    "https://{}/api/v1/repos/{}/{}/issues/{}/comments",
+                    info.host, info.owner, info.repo, issue_number
+                )
+            }
+            ForgeType::GitHub => {
+                format!(
+                    "https://api.github.com/repos/{}/{}/issues/{}/comments",
+                    info.owner, info.repo, issue_number
+                )
+            }
+            ForgeType::GitLab => {
+                let enc_path = format!("{}%2F{}", info.owner, info.repo);
+                format!(
+                    "https://{}/api/v4/projects/{}/issues/{}/notes",
+                    info.host, enc_path, issue_number
+                )
+            }
+        };
+
+        let payload = serde_json::json!({ "body": body });
+
+        let mut req = self
+            .agent
+            .post(&api_url)
+            .header("User-Agent", "gossnab/1.0.0")
+            .header("Accept", "application/json")
+            .header("Content-Type", "application/json");
+
+        match info.provider {
+            ForgeType::Codeberg | ForgeType::Tildegit | ForgeType::Forgejo => {
+                req = req.header("Authorization", &format!("token {}", token));
+            }
+            ForgeType::GitHub => {
+                req = req.header("Authorization", &format!("Bearer {}", token));
+            }
+            ForgeType::GitLab => {
+                req = req.header("PRIVATE-TOKEN", &token);
+            }
+        }
+
+        req.send_json(payload).map_err(|e| {
+            format!(
+                "Failed to post comment to #{} on {}: {}",
+                issue_number, api_url, e
+            )
+        })?;
+
+        Ok(())
+    }
+}
+
+pub fn parse_single_issue_json(item: &serde_json::Value) -> Option<ForgeIssue> {
+    let number = item
+        .get("number")
+        .or_else(|| item.get("iid"))
+        .and_then(|v| v.as_u64())?;
+
+    let title = item
+        .get("title")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+
+    let state = item
+        .get("state")
+        .and_then(|v| v.as_str())
+        .unwrap_or("open")
+        .to_string();
+
+    let html_url = item
+        .get("html_url")
+        .or_else(|| item.get("web_url"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+
+    let body = item
+        .get("body")
+        .or_else(|| item.get("description"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+
+    let mut labels = Vec::new();
+    if let Some(lbls) = item.get("labels").and_then(|l| l.as_array()) {
+        for lbl in lbls {
+            if let Some(name) = lbl.get("name").and_then(|n| n.as_str()) {
+                labels.push(name.to_string());
+            } else if let Some(s) = lbl.as_str() {
+                labels.push(s.to_string());
+            }
+        }
+    }
+
+    let created_at = item
+        .get("created_at")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+
+    let updated_at = item
+        .get("updated_at")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+
+    let closed_at = item
+        .get("closed_at")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string());
+
+    Some(ForgeIssue {
+        number,
+        title,
+        state,
+        html_url,
+        body,
+        labels,
+        created_at,
+        updated_at,
+        closed_at,
+        comments: Vec::new(),
+    })
+}
+
+pub fn parse_issues_json(
+    val: &serde_json::Value,
+    _provider: ForgeType,
+) -> Result<Vec<ForgeIssue>, String> {
+    let arr = val
+        .as_array()
+        .ok_or_else(|| "Expected JSON array of issues".to_string())?;
+
+    let mut issues = Vec::new();
+    for item in arr {
+        // Ignora Pull Requests em APIs como GitHub que misturam issues e PRs
+        if item.get("pull_request").is_some() {
+            continue;
+        }
+        if let Some(issue) = parse_single_issue_json(item) {
+            issues.push(issue);
+        }
+    }
+    Ok(issues)
+}
