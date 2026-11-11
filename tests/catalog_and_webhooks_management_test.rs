@@ -95,3 +95,42 @@ async fn test_repo_webhook_registration_and_health_check() {
     assert_eq!(health.repo, "lumen/test-app");
     assert!(health.hooks_configured);
 }
+
+#[tokio::test]
+async fn test_mutation_unknown_repo_health() {
+    let state = Arc::new(AppState::default());
+    let app = app_router_with_state(state.clone());
+
+    let req = Request::builder()
+        .uri("/api/v1/repos/nonexistent/app/health")
+        .method("GET")
+        .body(axum::body::Body::empty())
+        .unwrap();
+
+    let res = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+
+    let body_bytes = to_bytes(res.into_body(), usize::MAX).await.unwrap();
+    let health: RepoHealthResponse = serde_json::from_slice(&body_bytes).unwrap();
+    assert_eq!(health.repo, "nonexistent/app");
+    assert!(!health.cataloged);
+    assert!(!health.hooks_configured);
+}
+
+#[test]
+fn test_mutation_repo_entry_rejects_unknown_fields() {
+    let json_with_unknown = r#"{
+        "name": "app",
+        "forge": "forgejo",
+        "slug": "lumen/app",
+        "description": "desc",
+        "license": "GPL-3.0",
+        "website": "https://app.2lp.in",
+        "is_upstream": false,
+        "is_mirror": false,
+        "unknown_mutant_field": true
+    }"#;
+
+    let res: Result<RepoEntry, _> = serde_json::from_str(json_with_unknown);
+    assert!(res.is_err(), "RepoEntry must reject unknown fields fail-fast");
+}
