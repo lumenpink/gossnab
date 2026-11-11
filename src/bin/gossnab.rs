@@ -62,6 +62,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
         },
+        Some(Commands::Divan(divan_args)) => {
+            let prompt = divan_args.prompt.join(" ");
+            if prompt.trim().is_empty() {
+                eprintln!("Erro: Forneça uma demanda ou descrição para triagem.");
+                std::process::exit(1);
+            }
+            if let Err(e) = gossnab::ai::cmd_divan_triage(
+                &root,
+                &prompt,
+                &divan_args.provider,
+                divan_args.model.as_deref(),
+                divan_args.create,
+            ) {
+                eprintln!("Erro na triagem inteligente: {}", e);
+                std::process::exit(1);
+            }
+        }
         Some(Commands::Openapi) => {
             println!("{}", gossnab::openapi_yaml()?);
         }

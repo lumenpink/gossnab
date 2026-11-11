@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **ai:** incorporar motor de triagem inteligente e subcomando `gossnab divan` (closes #10)
+
+### Added
 - **forges:** incorporar clientes de forjas remotas e subcomando `gossnab ticket` (closes #9)
 
 ### Added

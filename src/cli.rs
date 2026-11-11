@@ -25,8 +25,30 @@ pub enum Commands {
     /// Gestão de tickets e issues diretamente na forja remota
     Ticket(TicketArgs),
 
+    /// Triagem inteligente de demandas e divisão de épicos/tickets via IA
+    #[command(alias = "triage")]
+    Divan(DivanArgs),
+
     /// Exporta o esquema da API OpenAPI 3.1
     Openapi,
+}
+
+#[derive(Args, Debug, Clone)]
+pub struct DivanArgs {
+    /// Demanda ou descrição do problema a triar
+    pub prompt: Vec<String>,
+
+    /// Provedor de IA (gemini ou ollama)
+    #[arg(short = 'p', long, default_value = "gemini")]
+    pub provider: String,
+
+    /// Modelo específico a utilizar
+    #[arg(short = 'm', long)]
+    pub model: Option<String>,
+
+    /// Cria automaticamente os tickets triados na forja remota
+    #[arg(long, default_value_t = false)]
+    pub create: bool,
 }
 
 #[derive(Args, Debug, Clone, Default)]
