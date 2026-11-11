@@ -35,8 +35,30 @@ pub enum Commands {
     /// Operações em lote em múltiplos repositórios do catálogo
     Batch(BatchArgs),
 
+    /// Provisiona um novo repositório padronizado sob a norma GOST
+    #[command(alias = "init")]
+    New(NewArgs),
+
     /// Exporta o esquema da API OpenAPI 3.1
     Openapi,
+}
+
+#[derive(Args, Debug, Clone)]
+pub struct NewArgs {
+    /// Nome do repositório/projeto
+    pub name: String,
+
+    /// Linguagem do projeto (rust, python, ts, generic)
+    #[arg(short = 'l', long, default_value = "rust")]
+    pub lang: String,
+
+    /// Licença SPDX (GPL-3.0, MIT, Apache-2.0)
+    #[arg(long, default_value = "GPL-3.0")]
+    pub license: String,
+
+    /// Diretório de destino
+    #[arg(short = 'd', long)]
+    pub dir: Option<PathBuf>,
 }
 
 #[derive(Args, Debug, Clone, Default)]

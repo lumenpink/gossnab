@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **scaffold:** incorporar scaffolding de repositórios com `gossnab new` / `gossnab init` (closes #12)
+
+### Added
 - **catalog:** incorporar catálogo multi-repositório e operações em lote batch push (closes #11)
 
 ### Added

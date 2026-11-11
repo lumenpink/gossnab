@@ -112,6 +112,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
         },
+        Some(Commands::New(new_args)) => {
+            let opts = gossnab::scaffold::ScaffoldOptions {
+                name: new_args.name,
+                lang: new_args.lang,
+                license: new_args.license,
+                target_dir: new_args.dir,
+                profile_url: None,
+            };
+            if let Err(e) = gossnab::scaffold::cmd_new(&opts) {
+                eprintln!("Erro no provisionamento: {}", e);
+                std::process::exit(1);
+            }
+        }
         Some(Commands::Openapi) => {
             println!("{}", gossnab::openapi_yaml()?);
         }
