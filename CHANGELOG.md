@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **catalog:** incorporar catálogo multi-repositório e operações em lote batch push (closes #11)
+
+### Added
 - **ai:** incorporar motor de triagem inteligente e subcomando `gossnab divan` (closes #10)
 
 ### Added

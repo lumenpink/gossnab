@@ -1,4 +1,5 @@
 pub mod ai;
+pub mod catalog;
 pub mod cli;
 pub mod forges;
 pub mod models;

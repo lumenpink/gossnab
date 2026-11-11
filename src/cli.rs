@@ -29,8 +29,53 @@ pub enum Commands {
     #[command(alias = "triage")]
     Divan(DivanArgs),
 
+    /// Gerenciamento do catálogo do ecossistema e repositórios locais
+    Catalog(CatalogArgs),
+
+    /// Operações em lote em múltiplos repositórios do catálogo
+    Batch(BatchArgs),
+
     /// Exporta o esquema da API OpenAPI 3.1
     Openapi,
+}
+
+#[derive(Args, Debug, Clone, Default)]
+pub struct CatalogArgs {
+    #[command(subcommand)]
+    pub action: Option<CatalogAction>,
+
+    /// Caminho do arquivo de catálogo customizado
+    #[arg(long)]
+    pub catalog_file: Option<PathBuf>,
+}
+
+#[derive(Subcommand, Debug, Clone)]
+pub enum CatalogAction {
+    /// Listar repositórios indexados no catálogo
+    List,
+
+    /// Varrer diretório de trabalho e indexar repositórios git locais
+    Scan {
+        /// Diretório a varrer (padrão: .)
+        #[arg(default_value = ".")]
+        path: PathBuf,
+    },
+}
+
+#[derive(Args, Debug, Clone)]
+pub struct BatchArgs {
+    #[command(subcommand)]
+    pub action: BatchAction,
+
+    /// Caminho do arquivo de catálogo customizado
+    #[arg(long)]
+    pub catalog_file: Option<PathBuf>,
+}
+
+#[derive(Subcommand, Debug, Clone)]
+pub enum BatchAction {
+    /// Dispara git push para todos os repositórios limpos com commits locais à frente
+    Push,
 }
 
 #[derive(Args, Debug, Clone)]

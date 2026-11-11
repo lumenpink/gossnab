@@ -1,5 +1,5 @@
 use clap::Parser;
-use gossnab::cli::{Cli, Commands, TicketAction};
+use gossnab::cli::{BatchAction, CatalogAction, Cli, Commands, TicketAction};
 use std::path::PathBuf;
 
 #[tokio::main]
@@ -79,6 +79,39 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 std::process::exit(1);
             }
         }
+        Some(Commands::Catalog(catalog_args)) => match catalog_args.action {
+            Some(CatalogAction::List) | None => {
+                if let Err(e) =
+                    gossnab::catalog::cmd_catalog_list(catalog_args.catalog_file.as_deref())
+                {
+                    eprintln!("Erro: {}", e);
+                    std::process::exit(1);
+                }
+            }
+            Some(CatalogAction::Scan { path }) => {
+                let scan_path = if path.is_relative() {
+                    root.join(path)
+                } else {
+                    path
+                };
+                if let Err(e) = gossnab::catalog::cmd_catalog_scan(
+                    &scan_path,
+                    catalog_args.catalog_file.as_deref(),
+                ) {
+                    eprintln!("Erro: {}", e);
+                    std::process::exit(1);
+                }
+            }
+        },
+        Some(Commands::Batch(batch_args)) => match batch_args.action {
+            BatchAction::Push => {
+                if let Err(e) = gossnab::catalog::cmd_batch_push(batch_args.catalog_file.as_deref())
+                {
+                    eprintln!("Erro no batch push: {}", e);
+                    std::process::exit(1);
+                }
+            }
+        },
         Some(Commands::Openapi) => {
             println!("{}", gossnab::openapi_yaml()?);
         }
