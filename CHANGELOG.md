@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **cli:** incorporar atalho de duas letras `gn` para o CLI do Gossnab (closes #13)
 - **scaffold:** incorporar scaffolding de repositórios com `gossnab new` / `gossnab init` (closes #12)
 
 ### Added

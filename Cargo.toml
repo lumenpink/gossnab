@@ -1,6 +1,6 @@
 [package]
 name = "gossnab"
-version = "0.1.0-dev.36+20261111.a9e8e86"
+version = "0.1.0-dev.37+20261111.369dc8c"
 edition = "2021"
 description = "Fonte Unica da Verdade de Releases, Artefatos de Staging e Fila Integrada de CI/CD"
 license = "GPL-3.0"
@@ -23,6 +23,10 @@ ureq = { version = "3.4", features = ["json"] }
 [[bin]]
 name = "gossnab"
 path = "src/bin/gossnab.rs"
+
+[[bin]]
+name = "gn"
+path = "src/bin/gn.rs"
 
 [dev-dependencies]
 tower = { version = "0.4", features = ["util"] }
