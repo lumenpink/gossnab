@@ -71,7 +71,8 @@ fn test_ci_docker_pipeline_conformance() {
         "Workflow deve apontar para o diretório de stack ~/stacks/gossnab"
     );
     assert!(
-        ci_yaml.contains("docker compose pull") || ci_yaml.contains("docker compose -f compose.yaml pull"),
+        ci_yaml.contains("docker compose pull")
+            || ci_yaml.contains("docker compose -f compose.yaml pull"),
         "Workflow deve atualizar a imagem via compose pull"
     );
 }
