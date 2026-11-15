@@ -44,3 +44,34 @@ async fn test_healthz_endpoint() {
     let res = app.oneshot(req).await.unwrap();
     assert_eq!(res.status(), StatusCode::OK);
 }
+
+#[test]
+fn test_ci_docker_pipeline_conformance() {
+    let ci_yaml = fs::read_to_string(".forgejo/workflows/ci.yml")
+        .expect(".forgejo/workflows/ci.yml deve existir");
+
+    assert!(
+        ci_yaml.contains("build-and-deploy-docker:"),
+        "Workflow deve conter o job build-and-deploy-docker"
+    );
+    assert!(
+        ci_yaml.contains("docker build -t gambi.2lp.in/lumen/gossnab:latest"),
+        "Workflow deve compilar a tag gambi.2lp.in/lumen/gossnab:latest"
+    );
+    assert!(
+        ci_yaml.contains("docker push gambi.2lp.in/lumen/gossnab:latest"),
+        "Workflow deve fazer push para gambi.2lp.in/lumen/gossnab:latest"
+    );
+    assert!(
+        ci_yaml.contains("refs/heads/main"),
+        "Workflow deve disparar em refs/heads/main"
+    );
+    assert!(
+        ci_yaml.contains("~/stacks/gossnab"),
+        "Workflow deve apontar para o diretório de stack ~/stacks/gossnab"
+    );
+    assert!(
+        ci_yaml.contains("docker compose pull") || ci_yaml.contains("docker compose -f compose.yaml pull"),
+        "Workflow deve atualizar a imagem via compose pull"
+    );
+}
