@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **ci:** esteira de CI/CD para compilação e publicação da imagem Docker `gossnabd` no registry e CD em `obizero` (closes #15)
+
 ### Changed
 - **arch:** segregar o servidor HTTP Axum no binário dedicado `gossnabd` e purgar `serve` do cliente CLI `gossnab`/`gn` (closes #14)
 
