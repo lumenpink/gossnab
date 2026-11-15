@@ -26,7 +26,10 @@ fn test_client_cli_does_not_contain_serve_command() {
     // Valida que a CLI do cliente foi purgada do comando serve
     use clap::CommandFactory;
     let cmd = gossnab::cli::Cli::command();
-    let subcommands: Vec<String> = cmd.get_subcommands().map(|s| s.get_name().to_string()).collect();
+    let subcommands: Vec<String> = cmd
+        .get_subcommands()
+        .map(|s| s.get_name().to_string())
+        .collect();
 
     assert!(
         !subcommands.contains(&"serve".to_string()),

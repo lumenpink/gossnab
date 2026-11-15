@@ -35,7 +35,10 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
         None => {
             let addr = format!("{}:{}", cli.host, cli.port);
-            println!("★ [GOSSNABD] Servidor HTTP REST iniciando em http://{}", addr);
+            println!(
+                "★ [GOSSNABD] Servidor HTTP REST iniciando em http://{}",
+                addr
+            );
             let listener = tokio::net::TcpListener::bind(&addr).await?;
             axum::serve(listener, crate::app_router()).await?;
         }
