@@ -15,8 +15,9 @@ RUN adduser -D -u 1000 -g 1000 appuser
 
 WORKDIR /app
 COPY --from=builder /app/target/release/gossnab /usr/local/bin/gossnab
+COPY --from=builder /app/target/release/gossnabd /usr/local/bin/gossnabd
 
 USER 1000:1000
 EXPOSE 8080
 
-ENTRYPOINT ["/usr/local/bin/gossnab"]
+ENTRYPOINT ["/usr/local/bin/gossnabd"]

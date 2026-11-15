@@ -19,9 +19,6 @@ pub struct Cli {
 
 #[derive(Subcommand, Debug)]
 pub enum Commands {
-    /// Inicia o daemon e servidor HTTP/REST do Gossnab
-    Serve(ServeArgs),
-
     /// Gestão de tickets e issues diretamente na forja remota
     Ticket(TicketArgs),
 
@@ -38,9 +35,6 @@ pub enum Commands {
     /// Provisiona um novo repositório padronizado sob a norma GOST
     #[command(alias = "init")]
     New(NewArgs),
-
-    /// Exporta o esquema da API OpenAPI 3.1
-    Openapi,
 }
 
 #[derive(Args, Debug, Clone)]
@@ -116,17 +110,6 @@ pub struct DivanArgs {
     /// Cria automaticamente os tickets triados na forja remota
     #[arg(long, default_value_t = false)]
     pub create: bool,
-}
-
-#[derive(Args, Debug, Clone, Default)]
-pub struct ServeArgs {
-    /// Porta TCP para escuta HTTP (padrão: 8080 ou GOSSNAB_PORT)
-    #[arg(short, long, env = "GOSSNAB_PORT", default_value_t = 8080)]
-    pub port: u16,
-
-    /// Endereço de bind IP (padrão: 0.0.0.0 ou GOSSNAB_HOST)
-    #[arg(long, env = "GOSSNAB_HOST", default_value = "0.0.0.0")]
-    pub host: String,
 }
 
 #[derive(Args, Debug, Clone)]
@@ -209,12 +192,6 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
         .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
 
     match cli.command {
-        Some(Commands::Serve(serve_args)) => {
-            let addr = format!("{}:{}", serve_args.host, serve_args.port);
-            println!("★ [GOSSNAB] Servidor e Daemon iniciando em http://{}", addr);
-            let listener = tokio::net::TcpListener::bind(&addr).await?;
-            axum::serve(listener, crate::app_router()).await?;
-        }
         Some(Commands::Ticket(ticket_args)) => match ticket_args.action {
             Some(TicketAction::List { state, limit }) => {
                 if let Err(e) = crate::tickets::cmd_ticket_list(&root, &state, limit) {
@@ -322,14 +299,10 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 std::process::exit(1);
             }
         }
-        Some(Commands::Openapi) => {
-            println!("{}", crate::openapi_yaml()?);
-        }
         None => {
-            let addr = "0.0.0.0:8080";
-            println!("★ [GOSSNAB] Servidor e Daemon iniciando em http://{}", addr);
-            let listener = tokio::net::TcpListener::bind(addr).await?;
-            axum::serve(listener, crate::app_router()).await?;
+            use clap::CommandFactory;
+            let _ = Cli::command().print_help();
+            println!();
         }
     }
 
