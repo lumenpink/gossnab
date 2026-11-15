@@ -75,4 +75,8 @@ fn test_ci_docker_pipeline_conformance() {
             || ci_yaml.contains("docker compose -f compose.yaml pull"),
         "Workflow deve atualizar a imagem via compose pull"
     );
+    assert!(
+        ci_yaml.contains("OLD_IMAGE_ID") && ci_yaml.contains("Rollback"),
+        "Workflow deve conter procedimento de rollback para OLD_IMAGE_ID"
+    );
 }
