@@ -87,3 +87,12 @@ Essa aglutinação viola o Princípio da Responsabilidade Única (SRP) e cria fr
    - Verifica que `gossnab --help` e a gramática da CLI de cliente não expõem o subcomando `serve`.
 3. `test_server_daemon_cli_starts_and_exposes_openapi`:
    - Verifica que `gossnabd --help` expõe parâmetros de porta/host e subcomando `openapi`.
+
+---
+
+## 5. Resultados do Quality Gate (Fase 8)
+- `cargo fmt --check`: Aprovado (0 inconsistências de estilo).
+- `cargo clippy --all-targets -- -D warnings`: Aprovado (0 warnings/erros).
+- `cargo test --test binary_segregation_test`: Aprovado (6/6 testes aprovados, incluindo mutações).
+- Testes de regressão (`openapi_conformance_test`, `container_conformance_test`): Aprovados.
+
