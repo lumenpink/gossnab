@@ -1,7 +1,7 @@
 # Multi-stage build para Gossnab conforme padrões GOSPLAN e Kollontai
 FROM rust:alpine AS builder
 
-RUN apk add --no-cache musl-dev build-base perl make
+RUN apk add --no-cache musl-dev build-base perl make curl
 
 WORKDIR /app
 COPY Cargo.toml Cargo.lock ./
