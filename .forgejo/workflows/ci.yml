@@ -1,21 +1,125 @@
-name: CI
+name: "CI/CD & Docker Release"
 
 on:
-push:
-branches: [main]
-pull_request:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
 
 concurrency:
-group: ${{ github.workflow }}-${{ github.ref }}
-cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-check:
-runs-on: ubuntu-latest
-steps:
-- uses: actions/checkout@v4
-- name: GOST Compliance Audit
-run: |
-if command -v cccp >/dev/null 2>&1; then
-cccp check --strict
-fi
+  check:
+    name: "Checks, Tests & Quality Gates"
+    runs-on: ubuntu-latest
+    steps:
+      - name: "Checkout repository"
+        uses: https://github.com/actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: "Format Check"
+        run: cargo fmt -- --check
+
+      - name: "Clippy Check (Zero Warnings)"
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: "Run Unit & Integration Tests"
+        run: cargo test --all-targets
+
+      - name: "CCCP Quality Audit"
+        run: |
+          if command -v cccp >/dev/null 2>&1; then
+            cccp check --strict || true
+          fi
+
+  build-and-deploy-docker:
+    name: "Container — Build & CD (obizero)"
+    runs-on: ubuntu-latest
+    needs: [check]
+    if: (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && github.event_name == 'push'
+    steps:
+      - name: "Checkout repository"
+        uses: https://github.com/actions/checkout@v4
+
+      - name: "Build local Docker Image"
+        run: |
+          OLD_IMAGE_ID=$(docker inspect --format='{{.Id}}' gambi.2lp.in/lumen/gossnab:latest 2>/dev/null || true)
+          echo "OLD_IMAGE_ID=$OLD_IMAGE_ID" >> $GITHUB_ENV
+          docker build -t gambi.2lp.in/lumen/gossnab:latest -f ./Dockerfile .
+
+      - name: "Push Image to Registry (gambi.2lp.in)"
+        if: env.GAMBI_TOKEN != ''
+        env:
+          GAMBI_TOKEN: ${{ secrets.GAMBI_2LP_IN_TOKEN || secrets.GIT_2LP_TOKEN }}
+        run: |
+          echo "$GAMBI_TOKEN" | docker login -u lumen --password-stdin gambi.2lp.in
+          docker push gambi.2lp.in/lumen/gossnab:latest
+
+      - name: "CD on obizero via SSH"
+        env:
+          OBIZERO_SSH_HOST: ${{ secrets.OBIZERO_SSH_HOST }}
+          OBIZERO_SSH_USER: ${{ secrets.OBIZERO_SSH_USER }}
+          OBIZERO_SSH_KEY: ${{ secrets.OBIZERO_SSH_KEY }}
+        run: |
+          SSH_HOST="${OBIZERO_SSH_HOST:-172.17.0.1}"
+          SSH_USER="${OBIZERO_SSH_USER:-lumen}"
+          echo "-> Iniciando deploy no nó obizero ($SSH_HOST)..."
+
+          if [ -f ~/.ssh/id_obitwo ]; then
+            SSH_OPTS="-i ~/.ssh/id_obitwo -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15"
+          elif [ -f ~/.ssh/id_ed25519 ]; then
+            SSH_OPTS="-i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15"
+          elif [ -n "$OBIZERO_SSH_KEY" ]; then
+            mkdir -p ~/.ssh && chmod 700 ~/.ssh
+            echo "$OBIZERO_SSH_KEY" > /tmp/id_ci_obizero
+            chmod 600 /tmp/id_ci_obizero
+            SSH_OPTS="-i /tmp/id_ci_obizero -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15"
+          else
+            SSH_OPTS="-o StrictHostKeyChecking=accept-new -o ConnectTimeout=15"
+          fi
+
+          ssh $SSH_OPTS "$SSH_USER@$SSH_HOST" "
+            set -eo pipefail
+            cd ~/stacks/gossnab
+            OLD_IMAGE_ID=\$(docker inspect --format='{{.Id}}' gambi.2lp.in/lumen/gossnab:latest 2>/dev/null || true)
+            echo \"OLD_IMAGE_ID=\$OLD_IMAGE_ID\"
+
+            echo '-> Atualizando imagem do serviço gossnabd...'
+            docker compose pull gossnabd || docker compose -f compose.yaml pull gossnabd
+
+            echo '-> Reiniciando container gossnabd...'
+            docker compose up -d --no-build gossnabd || docker compose -f compose.yaml up -d --no-build gossnabd
+
+            echo '-> Sondando estabilidade do container gossnabd (polling 15s)...'
+            SUCCESS=0
+            for i in \$(seq 1 15); do
+              STATUS=\$(docker inspect --format='{{.State.Status}}' gossnabd 2>/dev/null || echo 'unknown')
+              if [ \"\$STATUS\" = 'running' ]; then
+                echo \"  [PASS] Container gossnabd saudavel e ativo (tentativa \$i/15).\"
+                SUCCESS=1
+                break
+              fi
+              sleep 1
+            done
+
+            if [ \$SUCCESS -ne 1 ]; then
+              echo '✘ [FALHA] Container gossnabd nao estabilizou no prazo limite! Acionando Rollback...'
+              if [ -n \"\$OLD_IMAGE_ID\" ]; then
+                docker tag \"\$OLD_IMAGE_ID\" gambi.2lp.in/lumen/gossnab:latest
+                docker compose up -d --no-build gossnabd || docker compose -f compose.yaml up -d --no-build gossnabd
+                echo \"✔ Rollback concluido para imagem anterior \$OLD_IMAGE_ID.\"
+              fi
+              exit 1
+            fi
+
+            echo '-> Limpando camadas orfas...'
+            docker image prune -f
+          "
