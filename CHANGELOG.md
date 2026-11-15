@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **arch:** segregar o servidor HTTP Axum no binário dedicado `gossnabd` e purgar `serve` do cliente CLI `gossnab`/`gn` (closes #14)
+
+
 ### Added
 - **cli:** incorporar atalho de duas letras `gn` para o CLI do Gossnab (closes #13)
 - **scaffold:** incorporar scaffolding de repositórios com `gossnab new` / `gossnab init` (closes #12)
