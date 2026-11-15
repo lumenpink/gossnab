@@ -555,7 +555,7 @@ dependencies = [
 
 [[package]]
 name = "gossnab"
-version = "0.1.0-dev.36+20261111.a9e8e86"
+version = "0.1.0-dev.50+20261115.cc11d21"
 dependencies = [
  "axum",
  "chrono",
