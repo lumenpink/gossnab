@@ -7,10 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
-- **ci:** esteira de CI/CD para compilação e publicação da imagem Docker `gossnabd` no registry e CD em `obizero` (closes #15)
-
 ### Changed
+- **profile:** migrar o repositório para GOST v3 e Perfil Lilya v2.1.0, purgar GOSTVER e adotar catálogo declarativo .rules/rules.toml (closes #16)
 - **arch:** segregar o servidor HTTP Axum no binário dedicado `gossnabd` e purgar `serve` do cliente CLI `gossnab`/`gn` (closes #14)
 
 
