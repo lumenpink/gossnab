@@ -25,6 +25,12 @@ impl std::error::Error for ConfigError {}
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct GossnabConfig {
     pub server: Option<ServerConfig>,
+    pub workspace: Option<WorkspaceConfig>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct WorkspaceConfig {
+    pub root: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -122,4 +128,54 @@ pub fn resolve_server_url(flag_override: Option<&str>) -> Result<String, ConfigE
     let local = default_local_config_path();
     let global = default_global_config_path();
     resolve_server_url_with_paths(flag_override, None, &local, &global)
+}
+
+pub fn resolve_workspace_root() -> Result<PathBuf, ConfigError> {
+    let global_path = default_global_config_path();
+    resolve_workspace_root_with_path(&global_path)
+}
+
+pub fn resolve_workspace_root_with_path(config_path: &Path) -> Result<PathBuf, ConfigError> {
+    let home = env::var("HOME").unwrap_or_else(|_| "/tmp".to_string());
+    let default_root_expanded = PathBuf::from(&home).join("src");
+
+    let mut cfg = if config_path.exists() {
+        let content = fs::read_to_string(config_path).map_err(|e| ConfigError::Io(e.to_string()))?;
+        toml::from_str::<GossnabConfig>(&content).unwrap_or_default()
+    } else {
+        GossnabConfig::default()
+    };
+
+    let existing_root = cfg.workspace.as_ref().and_then(|w| w.root.as_ref()).cloned();
+
+    match existing_root {
+        Some(r) if !r.trim().is_empty() => {
+            let trimmed = r.trim();
+            let expanded = if trimmed == "~/src" || trimmed.starts_with("~/") {
+                PathBuf::from(&home).join(&trimmed[2..])
+            } else {
+                PathBuf::from(trimmed)
+            };
+            Ok(expanded)
+        }
+        _ => {
+            // Assume padrão e persiste no arquivo
+            if cfg.workspace.is_none() {
+                cfg.workspace = Some(WorkspaceConfig {
+                    root: Some("~/src".to_string()),
+                });
+            } else if let Some(ref mut w) = cfg.workspace {
+                w.root = Some("~/src".to_string());
+            }
+
+            if let Some(parent) = config_path.parent() {
+                let _ = fs::create_dir_all(parent);
+            }
+            if let Ok(toml_str) = toml::to_string_pretty(&cfg) {
+                let _ = fs::write(config_path, toml_str);
+            }
+
+            Ok(default_root_expanded)
+        }
+    }
 }

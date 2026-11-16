@@ -128,6 +128,30 @@ pub struct ForgeIssue {
     pub comments: Vec<ForgeComment>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RepoUrn {
+    pub forge: String,
+    pub owner: String,
+    pub repo: String,
+}
+
+impl RepoUrn {
+    pub fn canonical(&self) -> String {
+        format!("{}:{}/{}", self.forge, self.owner, self.repo)
+    }
+}
+
+pub fn parse_repo_urn(remote_url: &str) -> Result<RepoUrn, String> {
+    let info = parse_remote_url(remote_url)
+        .ok_or_else(|| format!("URL remota inválida: '{}'", remote_url))?;
+    let forge = info.forge_name().to_ascii_lowercase();
+    Ok(RepoUrn {
+        forge,
+        owner: info.owner,
+        repo: info.repo,
+    })
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ForgeComment {
     pub id: u64,
