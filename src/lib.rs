@@ -2,6 +2,7 @@ pub mod ai;
 pub mod catalog;
 pub mod cli;
 pub mod config;
+pub mod db;
 pub mod forges;
 pub mod models;
 pub mod scaffold;
@@ -171,13 +172,19 @@ pub async fn get_app_update(
     )
 )]
 pub async fn get_catalog(State(state): State<Arc<AppState>>) -> Json<CatalogResponse> {
-    let repos: Vec<RepoEntry> = state
-        .catalog_repos
-        .read()
-        .unwrap()
-        .values()
-        .cloned()
-        .collect();
+    let repos: Vec<RepoEntry> = if let Some(ref db) = state.db {
+        db.get_all_repos().unwrap_or_else(|_| {
+            state.catalog_repos.read().unwrap().values().cloned().collect()
+        })
+    } else {
+        state
+            .catalog_repos
+            .read()
+            .unwrap()
+            .values()
+            .cloned()
+            .collect()
+    };
     Json(CatalogResponse {
         apps: vec![
             CatalogApp {
@@ -216,6 +223,9 @@ pub async fn post_catalog_ingest(
     State(state): State<Arc<AppState>>,
     Json(repos): Json<Vec<RepoEntry>>,
 ) -> StatusCode {
+    if let Some(ref db) = state.db {
+        let _ = db.upsert_repos(&repos);
+    }
     let mut catalog = state.catalog_repos.write().unwrap();
     for repo in repos {
         catalog.insert(repo.slug.clone(), repo);
@@ -352,8 +362,11 @@ pub async fn post_sourcehut_webhook(
 
 /// Cria o router oficial com Swagger UI e endpoints de webhook e consulta
 pub fn app_router() -> Router {
-    let state = Arc::new(AppState::default());
-    app_router_with_state(state)
+    let db_path = crate::db::default_db_path();
+    let db = crate::db::Database::open(&db_path).ok().map(Arc::new);
+    let mut state = AppState::default();
+    state.db = db;
+    app_router_with_state(Arc::new(state))
 }
 
 pub fn app_router_with_state(state: Arc<AppState>) -> Router {

@@ -205,8 +205,9 @@ pub struct CatalogResponse {
     pub repos: Vec<RepoEntry>,
 }
 
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub struct AppState {
+    pub db: Option<std::sync::Arc<crate::db::Database>>,
     pub active_jobs: std::sync::RwLock<HashMap<String, QueueItem>>,
     pub staging_artifacts: std::sync::RwLock<Vec<StagingArtifact>>,
     pub deployments: std::sync::RwLock<Vec<DeploymentEvent>>,

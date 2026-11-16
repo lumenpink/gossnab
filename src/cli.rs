@@ -266,9 +266,7 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
         Some(Commands::Catalog(catalog_args)) => match catalog_args.action {
             Some(CatalogAction::List) | None => {
-                if let Err(e) =
-                    crate::catalog::cmd_catalog_list(catalog_args.catalog_file.as_deref())
-                {
+                if let Err(e) = crate::catalog::cmd_catalog_list(cli.server.as_deref()) {
                     eprintln!("Erro: {}", e);
                     std::process::exit(1);
                 }
@@ -279,10 +277,9 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 } else {
                     path
                 };
-                if let Err(e) = crate::catalog::cmd_catalog_scan(
-                    &scan_path,
-                    catalog_args.catalog_file.as_deref(),
-                ) {
+                if let Err(e) =
+                    crate::catalog::cmd_catalog_scan(&scan_path, cli.server.as_deref())
+                {
                     eprintln!("Erro: {}", e);
                     std::process::exit(1);
                 }

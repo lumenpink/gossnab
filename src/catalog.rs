@@ -135,30 +135,43 @@ pub fn scan_workspace(dir: &Path) -> Result<Vec<CatalogEntry>, String> {
     Ok(entries)
 }
 
-pub fn cmd_catalog_list(catalog_path: Option<&Path>) -> Result<(), String> {
-    let cat = load_catalog(catalog_path)?;
+pub fn cmd_catalog_list(server_override: Option<&str>) -> Result<(), String> {
+    let server_url = crate::config::resolve_server_url(server_override)
+        .map_err(|e| format!("Não foi possível resolver servidor Gossnab: {}", e))?;
+    let endpoint = format!("{}/api/v1/catalog", server_url.trim_end_matches('/'));
+
+    let resp = ureq::get(&endpoint)
+        .call()
+        .map_err(|e| format!("Falha ao consultar catálogo em '{}': {}", endpoint, e))?;
+
+    let cat: crate::models::CatalogResponse = resp
+        .into_body()
+        .read_json()
+        .map_err(|e| format!("Falha ao decodificar catálogo: {}", e))?;
+
     println!(
         "★ [GOSSNAB] Catálogo de Repositórios do Ecossistema (Total: {})",
-        cat.repositories.len()
+        cat.repos.len()
     );
-    if cat.repositories.is_empty() {
-        println!(
-            "  Nenhum repositório cadastrado. Execute 'gossnab catalog scan <dir>' para indexar."
-        );
+    if cat.repos.is_empty() {
+        println!("  Nenhum repositório cadastrado na SSOT central.");
         return Ok(());
     }
 
-    println!("{:<20} {:<35} {:<30}", "SLUG", "REMOTE", "CAMINHO LOCAL");
-    println!("{}", "-".repeat(88));
-    for r in &cat.repositories {
-        let remote = r.remote_url.as_deref().unwrap_or("-");
-        let path = r.path.as_deref().unwrap_or("-");
-        println!("{:<20} {:<35} {:<30}", r.slug, remote, path);
+    println!("{:<25} {:<12} {:<40} {:<10}", "SLUG", "FORGE", "CANONICAL URL", "LICENÇA");
+    println!("{}", "-".repeat(90));
+    for r in &cat.repos {
+        let canonical = r.canonical_url.as_deref().unwrap_or("-");
+        println!("{:<25} {:<12} {:<40} {:<10}", r.slug, r.forge, canonical, r.license);
     }
     Ok(())
 }
 
-pub fn cmd_catalog_scan(scan_dir: &Path, catalog_path: Option<&Path>) -> Result<(), String> {
+pub fn cmd_catalog_scan(scan_dir: &Path, server_override: Option<&str>) -> Result<(), String> {
+    let server_url = crate::config::resolve_server_url(server_override)
+        .map_err(|e| format!("Não foi possível resolver servidor Gossnab: {}", e))?;
+    let endpoint = format!("{}/api/v1/catalog/ingest", server_url.trim_end_matches('/'));
+
     let found = scan_workspace(scan_dir)?;
     println!(
         "★ [GOSSNAB] Varredura em '{}': {} repositório(s) identificado(s).",
@@ -166,32 +179,49 @@ pub fn cmd_catalog_scan(scan_dir: &Path, catalog_path: Option<&Path>) -> Result<
         found.len()
     );
 
-    let mut cat = load_catalog(catalog_path)?;
-    let mut added = 0;
-    let mut updated = 0;
-
+    let mut repos_to_ingest = Vec::new();
     for entry in found {
-        if let Some(existing) = cat.repositories.iter_mut().find(|r| r.slug == entry.slug) {
-            existing.path = entry.path;
-            existing.remote_url = entry.remote_url;
-            if entry.description.is_some() {
-                existing.description = entry.description;
+        if let Some(ref remote) = entry.remote_url {
+            if let Ok(urn) = crate::forges::parse_repo_urn(remote) {
+                repos_to_ingest.push(crate::models::RepoEntry {
+                    name: urn.repo.clone(),
+                    forge: urn.forge.clone(),
+                    slug: format!("{}/{}", urn.owner, urn.repo),
+                    aliases: vec![urn.canonical()],
+                    description: entry.description.unwrap_or_default(),
+                    topics: vec![],
+                    license: "GPL-3.0".to_string(),
+                    website: "".to_string(),
+                    is_upstream: urn.forge == "gambi",
+                    is_mirror: urn.forge != "gambi",
+                    open_tickets: None,
+                    ci_status: vec![],
+                    canonical_url: Some(remote.clone()),
+                    server_host: None,
+                });
             }
-            updated += 1;
-        } else {
-            cat.repositories.push(entry);
-            added += 1;
         }
     }
 
-    cat.updated_at = chrono::Utc::now().to_rfc3339();
-    save_catalog(&cat, catalog_path)?;
+    if repos_to_ingest.is_empty() {
+        println!("  Nenhum repositório com remote válido identificado para envio.");
+        return Ok(());
+    }
 
-    println!(
-        "✓ Catálogo atualizado com sucesso: {} adicionados, {} atualizados.",
-        added, updated
-    );
-    Ok(())
+    let resp = ureq::post(&endpoint)
+        .send_json(&repos_to_ingest)
+        .map_err(|e| format!("Falha ao enviar catálogo para '{}': {}", endpoint, e))?;
+
+    if resp.status() == 200 {
+        println!(
+            "✓ {} repositório(s) sincronizados com sucesso na SSOT remota ({})!",
+            repos_to_ingest.len(),
+            server_url
+        );
+        Ok(())
+    } else {
+        Err(format!("Servidor retornou status HTTP {}", resp.status()))
+    }
 }
 
 pub fn cmd_batch_push(catalog_path: Option<&Path>) -> Result<(), String> {

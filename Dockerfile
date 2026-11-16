@@ -11,12 +11,14 @@ RUN cargo build --release
 
 FROM alpine:3.20
 
-RUN adduser -D -u 1000 -g 1000 appuser
+RUN adduser -D -u 1000 -g 1000 appuser && \
+    mkdir -p /data && chown -R 1000:1000 /data
 
 WORKDIR /app
 COPY --from=builder /app/target/release/gossnab /usr/local/bin/gossnab
 COPY --from=builder /app/target/release/gossnabd /usr/local/bin/gossnabd
 
+ENV GOSSNAB_DB_PATH=/data/gossnab.db
 USER 1000:1000
 EXPOSE 8080
 
