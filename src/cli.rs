@@ -277,8 +277,7 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 } else {
                     path
                 };
-                if let Err(e) =
-                    crate::catalog::cmd_catalog_scan(&scan_path, cli.server.as_deref())
+                if let Err(e) = crate::catalog::cmd_catalog_scan(&scan_path, cli.server.as_deref())
                 {
                     eprintln!("Erro: {}", e);
                     std::process::exit(1);

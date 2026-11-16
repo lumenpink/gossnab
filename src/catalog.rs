@@ -158,11 +158,17 @@ pub fn cmd_catalog_list(server_override: Option<&str>) -> Result<(), String> {
         return Ok(());
     }
 
-    println!("{:<25} {:<12} {:<40} {:<10}", "SLUG", "FORGE", "CANONICAL URL", "LICENÇA");
+    println!(
+        "{:<25} {:<12} {:<40} {:<10}",
+        "SLUG", "FORGE", "CANONICAL URL", "LICENÇA"
+    );
     println!("{}", "-".repeat(90));
     for r in &cat.repos {
         let canonical = r.canonical_url.as_deref().unwrap_or("-");
-        println!("{:<25} {:<12} {:<40} {:<10}", r.slug, r.forge, canonical, r.license);
+        println!(
+            "{:<25} {:<12} {:<40} {:<10}",
+            r.slug, r.forge, canonical, r.license
+        );
     }
     Ok(())
 }

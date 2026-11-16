@@ -174,7 +174,13 @@ pub async fn get_app_update(
 pub async fn get_catalog(State(state): State<Arc<AppState>>) -> Json<CatalogResponse> {
     let repos: Vec<RepoEntry> = if let Some(ref db) = state.db {
         db.get_all_repos().unwrap_or_else(|_| {
-            state.catalog_repos.read().unwrap().values().cloned().collect()
+            state
+                .catalog_repos
+                .read()
+                .unwrap()
+                .values()
+                .cloned()
+                .collect()
         })
     } else {
         state
@@ -364,8 +370,10 @@ pub async fn post_sourcehut_webhook(
 pub fn app_router() -> Router {
     let db_path = crate::db::default_db_path();
     let db = crate::db::Database::open(&db_path).ok().map(Arc::new);
-    let mut state = AppState::default();
-    state.db = db;
+    let state = AppState {
+        db,
+        ..Default::default()
+    };
     app_router_with_state(Arc::new(state))
 }
 

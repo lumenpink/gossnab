@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 ### Added
+- **db:** persistencia sqlite no gossnabd e consumo exclusivo via api (closes #20)
 - **workspace:** padronizar workspace root e parser de URN forge:owner/repo (closes #19)
 - **config:** suporte a config.toml, resolucao hierarquica e fail-fast de servidor remoto (closes #17)
 - **cli:** incorporar atalho de duas letras `gn` para o CLI do Gossnab (closes #13)
