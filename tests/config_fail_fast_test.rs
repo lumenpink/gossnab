@@ -1,0 +1,80 @@
+use gossnab::config::{resolve_server_url_with_paths, ConfigError};
+use std::fs;
+use tempfile::tempdir;
+
+#[test]
+fn test_fail_fast_when_no_server_is_configured() {
+    let temp_dir = tempdir().unwrap();
+    let local_cfg = temp_dir.path().join(".gossnab.toml");
+    let global_cfg = temp_dir.path().join("config.toml");
+
+    // Sem flag, sem env var, sem arquivos existentes
+    let result = resolve_server_url_with_paths(None, None, &local_cfg, &global_cfg);
+
+    assert!(
+        result.is_err(),
+        "Deve falhar imediatamente (fail-fast) se nenhum servidor estiver configurado"
+    );
+
+    let err = result.unwrap_err();
+    match err {
+        ConfigError::ServerNotConfigured(msg) => {
+            assert!(
+                msg.contains("Servidor Gossnab não configurado") || msg.contains("GOSSNAB_URL"),
+                "Mensagem de erro deve orientar sobre configuração do servidor"
+            );
+            assert!(
+                !msg.contains("lohn.in"),
+                "Mensagem de erro não deve conter URLs privadas da infraestrutura"
+            );
+        }
+        _ => panic!("Esperado ConfigError::ServerNotConfigured"),
+    }
+}
+
+#[test]
+fn test_config_resolution_hierarchy() {
+    let temp_dir = tempdir().unwrap();
+    let local_cfg = temp_dir.path().join(".gossnab.toml");
+    let global_cfg = temp_dir.path().join("config.toml");
+
+    // 1. Resolução via arquivo global config.toml
+    fs::write(
+        &global_cfg,
+        "[server]\nurl = \"https://global.example.com\"\n",
+    )
+    .unwrap();
+    let res_global =
+        resolve_server_url_with_paths(None, None, &local_cfg, &global_cfg).unwrap();
+    assert_eq!(res_global, "https://global.example.com");
+
+    // 2. Resolução via arquivo local .gossnab.toml (sobrescreve global)
+    fs::write(
+        &local_cfg,
+        "[server]\nurl = \"https://local.example.com\"\n",
+    )
+    .unwrap();
+    let res_local =
+        resolve_server_url_with_paths(None, None, &local_cfg, &global_cfg).unwrap();
+    assert_eq!(res_local, "https://local.example.com");
+
+    // 3. Resolução via env var (sobrescreve arquivos)
+    let res_env = resolve_server_url_with_paths(
+        None,
+        Some("https://env.example.com"),
+        &local_cfg,
+        &global_cfg,
+    )
+    .unwrap();
+    assert_eq!(res_env, "https://env.example.com");
+
+    // 4. Resolução via flag explícita (máxima prioridade)
+    let res_flag = resolve_server_url_with_paths(
+        Some("https://flag.example.com"),
+        Some("https://env.example.com"),
+        &local_cfg,
+        &global_cfg,
+    )
+    .unwrap();
+    assert_eq!(res_flag, "https://flag.example.com");
+}
