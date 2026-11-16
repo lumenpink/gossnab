@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 ### Added
+- **dispatch:** persistir fila de entregas no sqlite e disparar kn dispatch de forma assincrona (closes #24)
 - **hook:** registro automatico de webhooks na forja remota (closes #23)
 - **catalog:** scan padrao de workspace e filtro de repositorios locais (closes #22)
 - **batch:** resolucao dinamica de workspace e delegacao de push ao cccp (closes #21)
