@@ -44,8 +44,7 @@ fn test_config_resolution_hierarchy() {
         "[server]\nurl = \"https://global.example.com\"\n",
     )
     .unwrap();
-    let res_global =
-        resolve_server_url_with_paths(None, None, &local_cfg, &global_cfg).unwrap();
+    let res_global = resolve_server_url_with_paths(None, None, &local_cfg, &global_cfg).unwrap();
     assert_eq!(res_global, "https://global.example.com");
 
     // 2. Resolução via arquivo local .gossnab.toml (sobrescreve global)
@@ -54,8 +53,7 @@ fn test_config_resolution_hierarchy() {
         "[server]\nurl = \"https://local.example.com\"\n",
     )
     .unwrap();
-    let res_local =
-        resolve_server_url_with_paths(None, None, &local_cfg, &global_cfg).unwrap();
+    let res_local = resolve_server_url_with_paths(None, None, &local_cfg, &global_cfg).unwrap();
     assert_eq!(res_local, "https://local.example.com");
 
     // 3. Resolução via env var (sobrescreve arquivos)
