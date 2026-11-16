@@ -1,0 +1,41 @@
+use std::fs;
+use std::path::Path;
+
+#[test]
+fn test_gost_v3_and_lilya_2_1_profile_conformance() {
+    // 1. GOSTVER legado deve ter sido expurgado
+    assert!(
+        !Path::new("GOSTVER").exists(),
+        "GOSTVER legado deve ser purgado definitivamente"
+    );
+
+    // 2. .rules/profile.toml deve existir e conter a versao canônica
+    let profile_toml = fs::read_to_string(".rules/profile.toml")
+        .expect(".rules/profile.toml deve existir como SSOT do perfil");
+    assert!(
+        profile_toml.contains("version = \"2.1.0\"") || profile_toml.contains("version = '2.1.0'"),
+        "Perfil deve declarar versao 2.1.0"
+    );
+    assert!(
+        profile_toml.contains("https://lilya.2lp.in/profile.md"),
+        "Perfil deve apontar para url canonica do perfil lilya"
+    );
+
+    // 3. Catalogo declarativo de regras .rules/rules.toml
+    let rules_toml = fs::read_to_string(".rules/rules.toml")
+        .expect(".rules/rules.toml deve conter catalogo declarativo");
+    assert!(
+        rules_toml.contains("[[rule]]"),
+        ".rules/rules.toml deve conter regras declarativas"
+    );
+
+    // 4. Contrato de upgrade e metadados
+    assert!(
+        Path::new(".gost/UPGRADE.md").exists(),
+        ".gost/UPGRADE.md deve existir"
+    );
+    assert!(
+        Path::new(".gost/metadata.json").exists(),
+        ".gost/metadata.json deve existir"
+    );
+}
