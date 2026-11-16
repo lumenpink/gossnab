@@ -34,8 +34,10 @@ fn test_gost_v3_and_lilya_2_1_profile_conformance() {
         Path::new(".gost/UPGRADE.md").exists(),
         ".gost/UPGRADE.md deve existir"
     );
+    let meta_json = fs::read_to_string(".gost/metadata.json")
+        .expect(".gost/metadata.json deve existir");
     assert!(
-        Path::new(".gost/metadata.json").exists(),
-        ".gost/metadata.json deve existir"
+        meta_json.contains("\"slug\": \"gossnab\""),
+        "Metadados devem declarar slug gossnab"
     );
 }
