@@ -82,3 +82,64 @@ fn test_filter_local_repos_against_workspace() {
     );
     assert_eq!(filtered[0].name, "repo1");
 }
+
+#[test]
+fn test_mutation_filter_local_edge_cases() {
+    let temp_ws = tempdir().unwrap();
+    let ws_path = temp_ws.path();
+
+    // 1. Pasta sem .git (não deve quebrar nem ser considerada)
+    let non_git = ws_path.join("non_git_dir");
+    fs::create_dir_all(&non_git).unwrap();
+    fs::write(non_git.join("notes.txt"), "hello").unwrap();
+
+    // 2. Pasta com .git mas sem remote origin
+    let no_origin = ws_path.join("no_origin");
+    fs::create_dir_all(&no_origin).unwrap();
+    let _ = Command::new("git")
+        .args(["init", "-b", "main"])
+        .current_dir(&no_origin)
+        .output();
+
+    // 3. Pasta com origin HTTPS, mas catálogo possui canonical_url em formato SSH
+    let repo_https = ws_path.join("repo_diff_proto");
+    fs::create_dir_all(&repo_https).unwrap();
+    let _ = Command::new("git")
+        .args(["init", "-b", "main"])
+        .current_dir(&repo_https)
+        .output();
+    let _ = Command::new("git")
+        .args([
+            "remote",
+            "add",
+            "origin",
+            "https://gambi.2lp.in/lumen/diffproto.git",
+        ])
+        .current_dir(&repo_https)
+        .output();
+
+    let all_remote = vec![
+        RepoEntry {
+            name: "diffproto".to_string(),
+            forge: "gambi".to_string(),
+            slug: "lumen/diffproto".to_string(),
+            canonical_url: Some("git@gambi.2lp.in:lumen/diffproto.git".to_string()),
+            ..Default::default()
+        },
+        RepoEntry {
+            name: "other".to_string(),
+            forge: "gambi".to_string(),
+            slug: "lumen/other".to_string(),
+            canonical_url: Some("git@gambi.2lp.in:lumen/other.git".to_string()),
+            ..Default::default()
+        },
+    ];
+
+    let filtered = gossnab::catalog::filter_local_repos(&all_remote, ws_path);
+    assert_eq!(
+        filtered.len(),
+        1,
+        "Deve casar a URN mesmo com protocolos diferentes (HTTPS local vs SSH remoto)"
+    );
+    assert_eq!(filtered[0].name, "diffproto");
+}
