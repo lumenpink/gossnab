@@ -40,4 +40,12 @@ fn test_gost_v3_and_lilya_2_1_profile_conformance() {
         meta_json.contains("\"slug\": \"gossnab\""),
         "Metadados devem declarar slug gossnab"
     );
+
+    // 5. Especificação GOST.md compilada deve existir e ser não-vazia
+    let gost_md = fs::read_to_string(".gost/GOST.md")
+        .expect(".gost/GOST.md deve existir");
+    assert!(
+        !gost_md.trim().is_empty() && gost_md.contains("GOST"),
+        ".gost/GOST.md deve conter especificacao valida"
+    );
 }
