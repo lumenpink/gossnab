@@ -135,7 +135,53 @@ pub fn scan_workspace(dir: &Path) -> Result<Vec<CatalogEntry>, String> {
     Ok(entries)
 }
 
-pub fn cmd_catalog_list(server_override: Option<&str>) -> Result<(), String> {
+pub fn filter_local_repos(
+    remote_repos: &[crate::models::RepoEntry],
+    workspace_dir: &Path,
+) -> Vec<crate::models::RepoEntry> {
+    if !workspace_dir.is_dir() {
+        return Vec::new();
+    }
+
+    let mut local_urns = std::collections::HashSet::new();
+    if let Ok(entries) = fs::read_dir(workspace_dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() && path.join(".git").exists() {
+                if let Ok(out) = Command::new("git")
+                    .args(["remote", "get-url", "origin"])
+                    .current_dir(&path)
+                    .output()
+                {
+                    if out.status.success() {
+                        let remote = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                        if let Ok(urn) = crate::forges::parse_repo_urn(&remote) {
+                            local_urns.insert(urn.canonical());
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    remote_repos
+        .iter()
+        .filter(|r| {
+            if let Some(ref c) = r.canonical_url {
+                if let Ok(urn) = crate::forges::parse_repo_urn(c) {
+                    if local_urns.contains(&urn.canonical()) {
+                        return true;
+                    }
+                }
+            }
+            let canonical_slug = format!("{}:{}", r.forge, r.slug);
+            local_urns.contains(&canonical_slug)
+        })
+        .cloned()
+        .collect()
+}
+
+pub fn cmd_catalog_list(server_override: Option<&str>, local_only: bool) -> Result<(), String> {
     let server_url = crate::config::resolve_server_url(server_override)
         .map_err(|e| format!("Não foi possível resolver servidor Gossnab: {}", e))?;
     let endpoint = format!("{}/api/v1/catalog", server_url.trim_end_matches('/'));
@@ -149,12 +195,29 @@ pub fn cmd_catalog_list(server_override: Option<&str>) -> Result<(), String> {
         .read_json()
         .map_err(|e| format!("Falha ao decodificar catálogo: {}", e))?;
 
+    let repos = if local_only {
+        let ws = crate::config::resolve_workspace_root().map_err(|e| {
+            format!(
+                "Não foi possível resolver workspace para filtro local: {}",
+                e
+            )
+        })?;
+        filter_local_repos(&cat.repos, &ws)
+    } else {
+        cat.repos
+    };
+
     println!(
-        "★ [GOSSNAB] Catálogo de Repositórios do Ecossistema (Total: {})",
-        cat.repos.len()
+        "★ [GOSSNAB] Catálogo de Repositórios do Ecossistema (Total: {}{})",
+        repos.len(),
+        if local_only { " [Local]" } else { "" }
     );
-    if cat.repos.is_empty() {
-        println!("  Nenhum repositório cadastrado na SSOT central.");
+    if repos.is_empty() {
+        if local_only {
+            println!("  Nenhum repositório do catálogo está clonado localmente no workspace.");
+        } else {
+            println!("  Nenhum repositório cadastrado na SSOT central.");
+        }
         return Ok(());
     }
 
@@ -163,7 +226,7 @@ pub fn cmd_catalog_list(server_override: Option<&str>) -> Result<(), String> {
         "SLUG", "FORGE", "CANONICAL URL", "LICENÇA"
     );
     println!("{}", "-".repeat(90));
-    for r in &cat.repos {
+    for r in &repos {
         let canonical = r.canonical_url.as_deref().unwrap_or("-");
         println!(
             "{:<25} {:<12} {:<40} {:<10}",
@@ -173,15 +236,24 @@ pub fn cmd_catalog_list(server_override: Option<&str>) -> Result<(), String> {
     Ok(())
 }
 
-pub fn cmd_catalog_scan(scan_dir: &Path, server_override: Option<&str>) -> Result<(), String> {
+pub fn cmd_catalog_scan(
+    scan_dir: Option<&Path>,
+    server_override: Option<&str>,
+) -> Result<(), String> {
+    let resolved_dir = match scan_dir {
+        Some(d) => d.to_path_buf(),
+        None => crate::config::resolve_workspace_root()
+            .map_err(|e| format!("Não foi possível resolver diretório do workspace: {}", e))?,
+    };
+
     let server_url = crate::config::resolve_server_url(server_override)
         .map_err(|e| format!("Não foi possível resolver servidor Gossnab: {}", e))?;
     let endpoint = format!("{}/api/v1/catalog/ingest", server_url.trim_end_matches('/'));
 
-    let found = scan_workspace(scan_dir)?;
+    let found = scan_workspace(&resolved_dir)?;
     println!(
         "★ [GOSSNAB] Varredura em '{}': {} repositório(s) identificado(s).",
-        scan_dir.display(),
+        resolved_dir.display(),
         found.len()
     );
 

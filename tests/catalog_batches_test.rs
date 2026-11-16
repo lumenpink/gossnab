@@ -46,7 +46,9 @@ fn test_cli_parsing_catalog_and_batches() {
     let cli = Cli::try_parse_from(["gossnab", "catalog", "list"]).expect("parse catalog list");
     match cli.command {
         Some(Commands::Catalog(c)) => match c.action {
-            Some(CatalogAction::List) => {}
+            Some(CatalogAction::List { local }) => {
+                assert!(!local);
+            }
             _ => panic!("Expected CatalogAction::List"),
         },
         _ => panic!("Expected Commands::Catalog"),
@@ -57,7 +59,10 @@ fn test_cli_parsing_catalog_and_batches() {
     match cli_scan.command {
         Some(Commands::Catalog(c)) => match c.action {
             Some(CatalogAction::Scan { path }) => {
-                assert_eq!(path.to_str(), Some("/home/lumen/src"));
+                assert_eq!(
+                    path.as_deref().and_then(|p| p.to_str()),
+                    Some("/home/lumen/src")
+                );
             }
             _ => panic!("Expected CatalogAction::Scan"),
         },

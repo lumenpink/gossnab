@@ -78,13 +78,16 @@ pub struct CatalogArgs {
 #[derive(Subcommand, Debug, Clone)]
 pub enum CatalogAction {
     /// Listar repositórios indexados no catálogo
-    List,
+    List {
+        /// Filtrar apenas repositórios presentes no workspace local
+        #[arg(short, long, default_value_t = false)]
+        local: bool,
+    },
 
     /// Varrer diretório de trabalho e indexar repositórios git locais
     Scan {
-        /// Diretório a varrer (padrão: .)
-        #[arg(default_value = ".")]
-        path: PathBuf,
+        /// Diretório a varrer (padrão: workspace.root da configuração)
+        path: Option<PathBuf>,
     },
 }
 
@@ -265,20 +268,23 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
         Some(Commands::Catalog(catalog_args)) => match catalog_args.action {
-            Some(CatalogAction::List) | None => {
-                if let Err(e) = crate::catalog::cmd_catalog_list(cli.server.as_deref()) {
+            Some(CatalogAction::List { local }) => {
+                if let Err(e) = crate::catalog::cmd_catalog_list(cli.server.as_deref(), local) {
                     eprintln!("Erro: {}", e);
                     std::process::exit(1);
                 }
             }
             Some(CatalogAction::Scan { path }) => {
-                let scan_path = if path.is_relative() {
-                    root.join(path)
-                } else {
-                    path
-                };
-                if let Err(e) = crate::catalog::cmd_catalog_scan(&scan_path, cli.server.as_deref())
+                let scan_path = path.map(|p| if p.is_relative() { root.join(p) } else { p });
+                if let Err(e) =
+                    crate::catalog::cmd_catalog_scan(scan_path.as_deref(), cli.server.as_deref())
                 {
+                    eprintln!("Erro: {}", e);
+                    std::process::exit(1);
+                }
+            }
+            None => {
+                if let Err(e) = crate::catalog::cmd_catalog_list(cli.server.as_deref(), false) {
                     eprintln!("Erro: {}", e);
                     std::process::exit(1);
                 }
