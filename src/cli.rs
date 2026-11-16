@@ -44,12 +44,8 @@ pub enum Commands {
     New(NewArgs),
 }
 
-#[derive(Args, Debug, Clone)]
-pub struct ConfigArgs {
-    /// Exibe a URL do servidor configurado (falha se ausente)
-    #[arg(long, default_value_t = true)]
-    pub server: bool,
-}
+#[derive(Args, Debug, Clone, Default)]
+pub struct ConfigArgs {}
 
 #[derive(Args, Debug, Clone)]
 pub struct NewArgs {
