@@ -112,4 +112,10 @@ fn test_cli_parsing_config_command() {
         Some(Commands::Config(_)) => {}
         _ => panic!("Esperado subcomando Config"),
     }
+
+    let parsed_with_server =
+        Cli::try_parse_from(["gn", "--server", "https://override.example.com", "config"]);
+    assert!(parsed_with_server.is_ok());
+    let cli = parsed_with_server.unwrap();
+    assert_eq!(cli.server.as_deref(), Some("https://override.example.com"));
 }
