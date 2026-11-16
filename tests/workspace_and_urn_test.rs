@@ -65,4 +65,24 @@ fn test_workspace_root_convention_and_auto_persist() {
     let content = fs::read_to_string(&config_path).unwrap();
     assert!(content.contains("[workspace]"));
     assert!(content.contains("~/src") || content.contains(&expected.to_string_lossy().to_string()));
+
+    // Custom path explicitamente definido
+    fs::write(
+        &config_path,
+        "[server]\nurl = \"https://gossnab.lohn.in\"\n\n[workspace]\nroot = \"/custom/dev/root\"\n",
+    )
+    .unwrap();
+    let resolved_custom = resolve_workspace_root_with_path(&config_path).unwrap();
+    assert_eq!(
+        resolved_custom,
+        std::path::PathBuf::from("/custom/dev/root")
+    );
+}
+
+#[test]
+fn test_mutation_invalid_urls_and_edge_cases() {
+    assert!(parse_repo_urn("").is_err());
+    assert!(parse_repo_urn("   \t  ").is_err());
+    assert!(parse_repo_urn("not-a-valid-url").is_err());
+    assert!(parse_repo_urn("https://gambi.2lp.in/only-owner").is_err());
 }
