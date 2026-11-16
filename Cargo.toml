@@ -1,6 +1,6 @@
 [package]
 name = "gossnab"
-version = "0.1.0-dev.64+20261115.a3011b6"
+version = "0.1.0-dev.65+20261115.85d4370"
 edition = "2021"
 description = "Fonte Unica da Verdade de Releases, Artefatos de Staging e Fila Integrada de CI/CD"
 license = "GPL-3.0"
@@ -19,6 +19,7 @@ chrono = { version = "0.4", features = ["serde"] }
 uuid = { version = "1.8", features = ["v4", "serde"] }
 clap = { version = "4.5", features = ["derive", "env"] }
 ureq = { version = "3.4", features = ["json"] }
+toml = "0.8"
 
 [[bin]]
 name = "gossnab"

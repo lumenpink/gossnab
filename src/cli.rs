@@ -12,6 +12,10 @@ pub struct Cli {
     #[command(subcommand)]
     pub command: Option<Commands>,
 
+    /// URL do servidor remoto do Gossnab
+    #[arg(short = 's', long, global = true, env = "GOSSNAB_URL")]
+    pub server: Option<String>,
+
     /// Diretório de trabalho base
     #[arg(short = 'C', long, global = true)]
     pub dir: Option<PathBuf>,
@@ -19,6 +23,9 @@ pub struct Cli {
 
 #[derive(Subcommand, Debug)]
 pub enum Commands {
+    /// Visualização da configuração do cliente e teste de resolução
+    Config(ConfigArgs),
+
     /// Gestão de tickets e issues diretamente na forja remota
     Ticket(TicketArgs),
 
@@ -35,6 +42,13 @@ pub enum Commands {
     /// Provisiona um novo repositório padronizado sob a norma GOST
     #[command(alias = "init")]
     New(NewArgs),
+}
+
+#[derive(Args, Debug, Clone)]
+pub struct ConfigArgs {
+    /// Exibe a URL do servidor configurado (falha se ausente)
+    #[arg(long, default_value_t = true)]
+    pub server: bool,
 }
 
 #[derive(Args, Debug, Clone)]
@@ -286,6 +300,17 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
         },
+        Some(Commands::Config(_cfg_args)) => {
+            match crate::config::resolve_server_url(cli.server.as_deref()) {
+                Ok(url) => {
+                    println!("{}", url);
+                }
+                Err(e) => {
+                    eprintln!("Erro: {}", e);
+                    std::process::exit(1);
+                }
+            }
+        }
         Some(Commands::New(new_args)) => {
             let opts = crate::scaffold::ScaffoldOptions {
                 name: new_args.name,
