@@ -1,6 +1,6 @@
 [package]
 name = "gossnab"
-version = "0.1.0-dev.80+20261116.ac4169e"
+version = "0.1.0-dev.81+20261116.cd46774"
 edition = "2021"
 description = "Fonte Unica da Verdade de Releases, Artefatos de Staging e Fila Integrada de CI/CD"
 license = "GPL-3.0"
@@ -20,6 +20,7 @@ uuid = { version = "1.8", features = ["v4", "serde"] }
 clap = { version = "4.5", features = ["derive", "env"] }
 ureq = { version = "3.4", features = ["json"] }
 toml = "0.8"
+rusqlite = { version = "0.32", features = ["bundled"] }
 
 [[bin]]
 name = "gossnab"
