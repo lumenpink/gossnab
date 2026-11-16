@@ -13,7 +13,7 @@ pub struct Cli {
     pub command: Option<Commands>,
 
     /// URL do servidor remoto do Gossnab
-    #[arg(short = 's', long, global = true, env = "GOSSNAB_URL")]
+    #[arg(long, global = true, env = "GOSSNAB_URL")]
     pub server: Option<String>,
 
     /// Diretório de trabalho base
