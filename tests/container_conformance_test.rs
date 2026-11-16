@@ -50,6 +50,17 @@ fn test_dockerfile_and_compose_manifest_conformance() {
         compose.contains("/healthz"),
         "compose.yaml deve verificar a rota /healthz"
     );
+
+    // Mutação: ENTRYPOINT deve apontar para gossnabd
+    assert!(
+        dockerfile.contains("ENTRYPOINT [\"/usr/local/bin/gossnabd\"]"),
+        "Container deve executar gossnabd como ENTRYPOINT primario"
+    );
+    // Mutação: compose.yaml não deve conter segredos inline
+    assert!(
+        !compose.contains("TOKEN="),
+        "compose.yaml não deve vazar tokens no manifesto"
+    );
 }
 
 #[tokio::test]
