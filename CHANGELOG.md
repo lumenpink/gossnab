@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 ### Added
+- **catalog:** scan padrao de workspace e filtro de repositorios locais (closes #22)
 - **batch:** resolucao dinamica de workspace e delegacao de push ao cccp (closes #21)
 - **db:** persistencia sqlite no gossnabd e consumo exclusivo via api (closes #20)
 - **workspace:** padronizar workspace root e parser de URN forge:owner/repo (closes #19)
