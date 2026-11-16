@@ -289,7 +289,7 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 eprintln!("Erro no batch push: {}", e);
                 std::process::exit(1);
             }
-        },
+        }
         Some(Commands::Config(_cfg_args)) => {
             match crate::config::resolve_server_url(cli.server.as_deref()) {
                 Ok(url) => {
