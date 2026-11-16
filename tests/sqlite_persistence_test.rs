@@ -70,4 +70,26 @@ fn test_sqlite_repository_persistence_and_acid() {
         .find(|r| r.forge == "codeberg" && r.name == "lalala")
         .expect("repo codeberg deve existir");
     assert_eq!(found_codeberg.description, "Espelho público Codeberg");
+
+    // 5. Teste de mutação / atualização: ON CONFLICT atualiza sem criar nova linha
+    let mut repo_gambi_updated = repo_gambi.clone();
+    repo_gambi_updated.description = "Projeto Lalala oficial atualizado".to_string();
+    repo_gambi_updated.open_tickets = Some(5);
+
+    db_reopened
+        .upsert_repos(&[repo_gambi_updated])
+        .expect("update repo");
+
+    let all_after_update = db_reopened.get_all_repos().expect("get all after update");
+    assert_eq!(all_after_update.len(), 2, "Contagem deve permanecer 2");
+
+    let updated_gambi = all_after_update
+        .iter()
+        .find(|r| r.forge == "gambi" && r.name == "lalala")
+        .unwrap();
+    assert_eq!(
+        updated_gambi.description,
+        "Projeto Lalala oficial atualizado"
+    );
+    assert_eq!(updated_gambi.open_tickets, Some(5));
 }
