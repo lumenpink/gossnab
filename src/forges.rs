@@ -699,6 +699,131 @@ impl ForgeClient {
 
         Ok(())
     }
+
+    pub fn register_repo_webhook(
+        &self,
+        info: &RepoForgeInfo,
+        target_url: &str,
+    ) -> Result<String, String> {
+        let api_url = match info.provider {
+            ForgeType::Codeberg | ForgeType::Tildegit | ForgeType::Forgejo => {
+                format!(
+                    "https://{}/api/v1/repos/{}/{}/hooks",
+                    info.host, info.owner, info.repo
+                )
+            }
+            ForgeType::GitHub => {
+                format!(
+                    "https://api.github.com/repos/{}/{}/hooks",
+                    info.owner, info.repo
+                )
+            }
+            ForgeType::GitLab => {
+                let enc_path = format!("{}%2F{}", info.owner, info.repo);
+                format!("https://{}/api/v4/projects/{}/hooks", info.host, enc_path)
+            }
+        };
+
+        let token = resolve_token_for_host(&info.host, info.provider).ok_or_else(|| {
+            format!(
+                "Token de autenticação não configurado para forja '{}' (defina GITEA_TOKEN, FORGEJO_TOKEN ou GAMBI_TOKEN)",
+                info.host
+            )
+        })?;
+
+        let payload = match info.provider {
+            ForgeType::Codeberg | ForgeType::Tildegit | ForgeType::Forgejo => {
+                serde_json::json!({
+                    "type": "forgejo",
+                    "config": {
+                        "url": target_url,
+                        "content_type": "json"
+                    },
+                    "events": [
+                        "push",
+                        "pull_request",
+                        "issues",
+                        "issue_comment",
+                        "release",
+                        "package"
+                    ],
+                    "active": true
+                })
+            }
+            ForgeType::GitHub => {
+                serde_json::json!({
+                    "name": "web",
+                    "active": true,
+                    "events": [
+                        "push",
+                        "pull_request",
+                        "issues",
+                        "issue_comment",
+                        "release"
+                    ],
+                    "config": {
+                        "url": target_url,
+                        "content_type": "json"
+                    }
+                })
+            }
+            ForgeType::GitLab => {
+                serde_json::json!({
+                    "url": target_url,
+                    "push_events": true,
+                    "issues_events": true,
+                    "merge_requests_events": true,
+                    "tag_push_events": true,
+                    "releases_events": true
+                })
+            }
+        };
+
+        let mut req = self
+            .agent
+            .post(&api_url)
+            .header("User-Agent", "gossnab/1.0.0")
+            .header("Accept", "application/json")
+            .header("Content-Type", "application/json");
+
+        match info.provider {
+            ForgeType::Codeberg | ForgeType::Tildegit | ForgeType::Forgejo => {
+                req = req.header("Authorization", &format!("token {}", token));
+            }
+            ForgeType::GitHub => {
+                req = req.header("Authorization", &format!("Bearer {}", token));
+            }
+            ForgeType::GitLab => {
+                req = req.header("PRIVATE-TOKEN", &token);
+            }
+        }
+
+        let resp = match req.send_json(&payload) {
+            Ok(r) => r,
+            Err(ureq::Error::StatusCode(409)) => {
+                return Ok(format!(
+                    "Webhook já registrado na forja em '{}'",
+                    target_url
+                ));
+            }
+            Err(e) => return Err(format!("Falha na requisição para '{}': {}", api_url, e)),
+        };
+
+        let status = resp.status().as_u16();
+        if status == 201 || status == 200 {
+            Ok(format!(
+                "Webhook criado com sucesso na forja (HTTP {})",
+                status
+            ))
+        } else if status == 409 {
+            Ok(format!(
+                "Webhook já registrado na forja em '{}'",
+                target_url
+            ))
+        } else {
+            Err(format!("Forja retornou status HTTP inexperado: {}", status))
+        }
+    }
 }
 
 pub fn parse_single_issue_json(item: &serde_json::Value) -> Option<ForgeIssue> {

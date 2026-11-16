@@ -4,6 +4,7 @@ pub mod cli;
 pub mod config;
 pub mod db;
 pub mod forges;
+pub mod hooks;
 pub mod models;
 pub mod scaffold;
 pub mod server_cli;

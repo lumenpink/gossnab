@@ -39,6 +39,9 @@ pub enum Commands {
     /// Operações em lote em múltiplos repositórios do catálogo
     Batch(BatchArgs),
 
+    /// Gerenciamento de webhooks e integração contínua de repositórios
+    Hook(HookArgs),
+
     /// Provisiona um novo repositório padronizado sob a norma GOST
     #[command(alias = "init")]
     New(NewArgs),
@@ -105,6 +108,25 @@ pub struct BatchArgs {
 pub enum BatchAction {
     /// Dispara git push para todos os repositórios limpos com commits locais à frente
     Push,
+}
+
+#[derive(Args, Debug, Clone)]
+pub struct HookArgs {
+    #[command(subcommand)]
+    pub action: HookAction,
+}
+
+#[derive(Subcommand, Debug, Clone)]
+pub enum HookAction {
+    /// Registra webhook na forja remota e na SSOT central
+    Register {
+        /// Repositório alvo (nome da pasta, slug 'owner/repo' ou URN 'forge:owner/repo'). Padrão: diretório corrente
+        repo: Option<String>,
+
+        /// URL customizada do endpoint de webhook (padrão: <server_url>/api/v1/webhooks/<forja>)
+        #[arg(long)]
+        target_url: Option<String>,
+    },
 }
 
 #[derive(Args, Debug, Clone)]
@@ -296,6 +318,19 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 std::process::exit(1);
             }
         }
+        Some(Commands::Hook(hook_args)) => match hook_args.action {
+            HookAction::Register { repo, target_url } => {
+                if let Err(e) = crate::hooks::cmd_hook_register(
+                    &root,
+                    repo.as_deref(),
+                    target_url.as_deref(),
+                    cli.server.as_deref(),
+                ) {
+                    eprintln!("Erro: {}", e);
+                    std::process::exit(1);
+                }
+            }
+        },
         Some(Commands::Config(_cfg_args)) => {
             match crate::config::resolve_server_url(cli.server.as_deref()) {
                 Ok(url) => {

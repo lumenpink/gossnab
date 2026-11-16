@@ -3,7 +3,8 @@ use gossnab::cli::{Cli, Commands, HookAction};
 
 #[test]
 fn test_cli_parsing_hook_register() {
-    let parsed_default = Cli::try_parse_from(["gn", "hook", "register"]).expect("parse hook register");
+    let parsed_default =
+        Cli::try_parse_from(["gn", "hook", "register"]).expect("parse hook register");
     match parsed_default.command {
         Some(Commands::Hook(args)) => match args.action {
             HookAction::Register { repo, target_url } => {
