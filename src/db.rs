@@ -47,6 +47,21 @@ impl Database {
         )
         .map_err(|e| format!("Falha ao inicializar schema de repos: {}", e))?;
 
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS dispatches (
+                id TEXT PRIMARY KEY,
+                app TEXT NOT NULL,
+                version TEXT NOT NULL,
+                channel TEXT NOT NULL,
+                status TEXT NOT NULL,
+                error_message TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )",
+            [],
+        )
+        .map_err(|e| format!("Falha ao inicializar schema de dispatches: {}", e))?;
+
         Ok(Self {
             conn: Mutex::new(conn),
         })
@@ -158,6 +173,76 @@ impl Database {
             res.push(r.map_err(|e| e.to_string())?);
         }
         Ok(res)
+    }
+
+    pub fn insert_dispatch(&self, record: &crate::models::DispatchRecord) -> Result<(), String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        conn.execute(
+            "INSERT INTO dispatches (id, app, version, channel, status, error_message, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                record.id,
+                record.app,
+                record.version,
+                record.channel,
+                record.status,
+                record.error_message,
+                record.created_at,
+                record.updated_at,
+            ],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    pub fn get_dispatches_by_status(
+        &self,
+        status: &str,
+    ) -> Result<Vec<crate::models::DispatchRecord>, String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, app, version, channel, status, error_message, created_at, updated_at
+                 FROM dispatches WHERE status = ?1 ORDER BY created_at ASC",
+            )
+            .map_err(|e| e.to_string())?;
+
+        let rows = stmt
+            .query_map(params![status], |row| {
+                Ok(crate::models::DispatchRecord {
+                    id: row.get(0)?,
+                    app: row.get(1)?,
+                    version: row.get(2)?,
+                    channel: row.get(3)?,
+                    status: row.get(4)?,
+                    error_message: row.get(5)?,
+                    created_at: row.get(6)?,
+                    updated_at: row.get(7)?,
+                })
+            })
+            .map_err(|e| e.to_string())?;
+
+        let mut res = Vec::new();
+        for r in rows {
+            res.push(r.map_err(|e| e.to_string())?);
+        }
+        Ok(res)
+    }
+
+    pub fn update_dispatch_status(
+        &self,
+        id: &str,
+        status: &str,
+        error_message: Option<&str>,
+    ) -> Result<(), String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let now = chrono::Utc::now().to_rfc3339();
+        conn.execute(
+            "UPDATE dispatches SET status = ?1, error_message = ?2, updated_at = ?3 WHERE id = ?4",
+            params![status, error_message, now, id],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
     }
 }
 

@@ -334,6 +334,94 @@ pub async fn post_forgejo_webhook(
             );
         }
     }
+
+    if let Some(pkg) = payload.get("package") {
+        let app = pkg["name"]
+            .as_str()
+            .or_else(|| payload["repository"]["name"].as_str())
+            .unwrap_or("unknown")
+            .to_string();
+        let version = pkg["version"].as_str().unwrap_or("0.1.0").to_string();
+        let channel = if version.contains("dev") || version.contains("nightly") {
+            "nightly".to_string()
+        } else {
+            "stable".to_string()
+        };
+
+        let now = chrono::Utc::now().to_rfc3339();
+        let dispatch_id = format!("disp-{}", uuid::Uuid::new_v4());
+
+        let record = DispatchRecord {
+            id: dispatch_id.clone(),
+            app: app.clone(),
+            version: version.clone(),
+            channel: channel.clone(),
+            status: "pending".to_string(),
+            error_message: None,
+            created_at: now.clone(),
+            updated_at: now.clone(),
+        };
+
+        if let Some(ref db) = state.db {
+            let _ = db.insert_dispatch(&record);
+        }
+
+        {
+            let mut artifacts = state.staging_artifacts.write().unwrap();
+            artifacts.push(StagingArtifact {
+                id: uuid::Uuid::new_v4(),
+                app: app.clone(),
+                version: version.clone(),
+                channel: channel.clone(),
+                commit_sha: "head".to_string(),
+                file_name: format!("{}-{}.tar.gz", app, version),
+                sha256: "".to_string(),
+                staging_download_url: format!(
+                    "https://gambi.2lp.in/api/packages/lumen/generic/{}/{}/{}-{}.tar.gz",
+                    app, version, app, version
+                ),
+            });
+        }
+
+        let app_task = app.clone();
+        let version_task = version.clone();
+        let channel_task = channel.clone();
+        let id_task = dispatch_id;
+        let db_task = state.db.clone();
+
+        tokio::spawn(async move {
+            let mut cmd = tokio::process::Command::new("kn");
+            cmd.args([
+                "dispatch",
+                &app_task,
+                &version_task,
+                "--channel",
+                &channel_task,
+            ]);
+
+            match cmd.output().await {
+                Ok(out) => {
+                    if out.status.success() {
+                        if let Some(ref db) = db_task {
+                            let _ = db.update_dispatch_status(&id_task, "success", None);
+                        }
+                    } else {
+                        let err = String::from_utf8_lossy(&out.stderr).to_string();
+                        if let Some(ref db) = db_task {
+                            let _ = db.update_dispatch_status(&id_task, "failed", Some(&err));
+                        }
+                    }
+                }
+                Err(e) => {
+                    let err = format!("Falha ao invocar kn dispatch: {}", e);
+                    if let Some(ref db) = db_task {
+                        let _ = db.update_dispatch_status(&id_task, "failed", Some(&err));
+                    }
+                }
+            }
+        });
+    }
+
     StatusCode::ACCEPTED
 }
 
