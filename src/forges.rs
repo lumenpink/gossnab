@@ -141,9 +141,22 @@ impl RepoUrn {
     }
 }
 
-pub fn parse_repo_urn(remote_url: &str) -> Result<RepoUrn, String> {
-    let info = parse_remote_url(remote_url)
-        .ok_or_else(|| format!("URL remota inválida: '{}'", remote_url))?;
+pub fn parse_repo_urn(input: &str) -> Result<RepoUrn, String> {
+    if let Some((forge, rest)) = input.split_once(':') {
+        if !forge.contains('/') && !forge.contains('@') {
+            if let Some((owner, repo)) = rest.split_once('/') {
+                if !owner.is_empty() && !repo.is_empty() {
+                    return Ok(RepoUrn {
+                        forge: forge.to_lowercase(),
+                        owner: owner.to_string(),
+                        repo: repo.trim_end_matches(".git").to_string(),
+                    });
+                }
+            }
+        }
+    }
+    let info = parse_remote_url(input)
+        .ok_or_else(|| format!("URL remota ou URN inválida: '{}'", input))?;
     let forge = info.forge_name().to_ascii_lowercase();
     Ok(RepoUrn {
         forge,

@@ -19,12 +19,7 @@ pub fn resolve_repo_forge_info(
             }
         }
 
-        // 2. Tenta parsear como remote URL direta
-        if let Some(info) = parse_remote_url(target) {
-            return Ok(info);
-        }
-
-        // 3. Tenta parsear como URN forge:owner/repo
+        // 2. Tenta parsear como URN forge:owner/repo
         if let Ok(urn) = crate::forges::parse_repo_urn(target) {
             let forge_type = match urn.forge.as_str() {
                 "gambi" | "forgejo" => crate::forges::ForgeType::Forgejo,
@@ -40,6 +35,11 @@ pub fn resolve_repo_forge_info(
                 urn.owner,
                 urn.repo,
             ));
+        }
+
+        // 3. Tenta parsear como remote URL direta
+        if let Some(info) = parse_remote_url(target) {
+            return Ok(info);
         }
 
         // 4. Se for "owner/repo"
