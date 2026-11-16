@@ -230,42 +230,85 @@ pub fn cmd_catalog_scan(scan_dir: &Path, server_override: Option<&str>) -> Resul
     }
 }
 
-pub fn cmd_batch_push(catalog_path: Option<&Path>) -> Result<(), String> {
-    let cat = load_catalog(catalog_path)?;
-    println!("★ [GOSSNAB BATCH PUSH] Disparando envio para repositórios com commits locais...");
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BatchPushSummary {
+    pub discovered_repos: usize,
+    pub success_count: usize,
+    pub skipped_clean_no_ahead: usize,
+    pub skipped_dirty: usize,
+    pub err_count: usize,
+}
 
-    let mut success_count = 0;
-    let mut skip_count = 0;
-    let mut err_count = 0;
+pub fn cmd_batch_push() -> Result<(), String> {
+    let ws = crate::config::resolve_workspace_root()
+        .map_err(|e| format!("Falha ao resolver workspace: {}", e))?;
+    let summary = cmd_batch_push_in_workspace(&ws)?;
+    println!(
+        "\n★ Resumo Batch Push: {} enviados, {} pulados (dirty), {} sem commits pendentes, {} falhas.",
+        summary.success_count,
+        summary.skipped_dirty,
+        summary.skipped_clean_no_ahead,
+        summary.err_count
+    );
+    if summary.err_count > 0 {
+        Err(format!(
+            "{} repositório(s) falharam no envio via CCCP",
+            summary.err_count
+        ))
+    } else {
+        Ok(())
+    }
+}
 
-    for r in &cat.repositories {
-        let p_str = match r.path.as_deref() {
-            Some(p) => p,
-            None => continue,
-        };
-        let p = Path::new(p_str);
-        if !p.is_dir() {
+pub fn cmd_batch_push_in_workspace(workspace_dir: &Path) -> Result<BatchPushSummary, String> {
+    if !workspace_dir.is_dir() {
+        return Err(format!(
+            "Diretório de workspace não encontrado: '{}'",
+            workspace_dir.display()
+        ));
+    }
+
+    println!(
+        "★ [GOSSNAB BATCH PUSH] Varrendo workspace '{}' para envio via CCCP...",
+        workspace_dir.display()
+    );
+
+    let mut summary = BatchPushSummary::default();
+    let read_dir = fs::read_dir(workspace_dir).map_err(|e| e.to_string())?;
+
+    for entry in read_dir.flatten() {
+        let repo_path = entry.path();
+        if !repo_path.is_dir() || !repo_path.join(".git").exists() {
             continue;
         }
 
-        // Verifica status do git
+        summary.discovered_repos += 1;
+        let repo_name = repo_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("unknown");
+
+        // 1. Verifica status de modificações (dirty check)
         let status = Command::new("git")
             .args(["status", "--porcelain"])
-            .current_dir(p)
+            .current_dir(&repo_path)
             .output();
 
-        if let Ok(out) = status {
+        if let Ok(ref out) = status {
             if !out.stdout.is_empty() {
-                // Alterações não commitadas, pula para segurança
-                skip_count += 1;
+                println!(
+                    "  • [{}] Pulado: alterações locais não commitadas (dirty).",
+                    repo_name
+                );
+                summary.skipped_dirty += 1;
                 continue;
             }
         }
 
-        // Verifica se há commits para dar push
+        // 2. Verifica se há commits pendentes de envio
         let status_ahead = Command::new("git")
             .args(["status", "-sb"])
-            .current_dir(p)
+            .current_dir(&repo_path)
             .output();
 
         let is_ahead = match status_ahead {
@@ -274,40 +317,45 @@ pub fn cmd_batch_push(catalog_path: Option<&Path>) -> Result<(), String> {
         };
 
         if !is_ahead {
-            skip_count += 1;
+            summary.skipped_clean_no_ahead += 1;
             continue;
         }
 
-        println!("  • Enviando [{}]...", r.slug);
-        let push_res = Command::new("git").args(["push"]).current_dir(p).output();
+        // 3. Executa envio exclusivamente via cccp push
+        println!("  • Enviando [{}] via 'cccp push'...", repo_name);
+        let push_res = Command::new("cccp")
+            .args(["push"])
+            .current_dir(&repo_path)
+            .output();
 
         match push_res {
             Ok(res) if res.status.success() => {
-                println!("    ✓ [{}] Enviado com sucesso.", r.slug);
-                success_count += 1;
+                println!("    ✓ [{}] Enviado com sucesso via CCCP.", repo_name);
+                summary.success_count += 1;
             }
             Ok(res) => {
+                let err_msg = String::from_utf8_lossy(&res.stderr);
+                let out_msg = String::from_utf8_lossy(&res.stdout);
                 eprintln!(
-                    "    ✗ [{}] Falha no envio: {}",
-                    r.slug,
-                    String::from_utf8_lossy(&res.stderr).trim()
+                    "    ✗ [{}] Falha no envio via CCCP: {}",
+                    repo_name,
+                    if !err_msg.trim().is_empty() {
+                        err_msg.trim()
+                    } else {
+                        out_msg.trim()
+                    }
                 );
-                err_count += 1;
+                summary.err_count += 1;
             }
             Err(e) => {
-                eprintln!("    ✗ [{}] Erro ao invocar git push: {}", r.slug, e);
-                err_count += 1;
+                eprintln!(
+                    "    ✗ [{}] Erro ao invocar comando 'cccp push': {}",
+                    repo_name, e
+                );
+                summary.err_count += 1;
             }
         }
     }
 
-    println!(
-        "\n★ Resumo Batch Push: {} enviados, {} pulados/sem alterações, {} falhas.",
-        success_count, skip_count, err_count
-    );
-    if err_count > 0 {
-        Err(format!("{} repositório(s) falharam no envio", err_count))
-    } else {
-        Ok(())
-    }
+    Ok(summary)
 }

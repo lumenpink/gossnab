@@ -284,12 +284,10 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
         },
-        Some(Commands::Batch(batch_args)) => match batch_args.action {
-            BatchAction::Push => {
-                if let Err(e) = crate::catalog::cmd_batch_push(batch_args.catalog_file.as_deref()) {
-                    eprintln!("Erro no batch push: {}", e);
-                    std::process::exit(1);
-                }
+        Some(Commands::Batch(_batch_args)) => {
+            if let Err(e) = crate::catalog::cmd_batch_push() {
+                eprintln!("Erro no batch push: {}", e);
+                std::process::exit(1);
             }
         },
         Some(Commands::Config(_cfg_args)) => {
