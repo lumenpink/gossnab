@@ -140,13 +140,18 @@ pub fn resolve_workspace_root_with_path(config_path: &Path) -> Result<PathBuf, C
     let default_root_expanded = PathBuf::from(&home).join("src");
 
     let mut cfg = if config_path.exists() {
-        let content = fs::read_to_string(config_path).map_err(|e| ConfigError::Io(e.to_string()))?;
+        let content =
+            fs::read_to_string(config_path).map_err(|e| ConfigError::Io(e.to_string()))?;
         toml::from_str::<GossnabConfig>(&content).unwrap_or_default()
     } else {
         GossnabConfig::default()
     };
 
-    let existing_root = cfg.workspace.as_ref().and_then(|w| w.root.as_ref()).cloned();
+    let existing_root = cfg
+        .workspace
+        .as_ref()
+        .and_then(|w| w.root.as_ref())
+        .cloned();
 
     match existing_root {
         Some(r) if !r.trim().is_empty() => {
