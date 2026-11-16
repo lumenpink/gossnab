@@ -25,7 +25,7 @@ fn test_gost_v3_and_lilya_2_1_profile_conformance() {
     let rules_toml = fs::read_to_string(".rules/rules.toml")
         .expect(".rules/rules.toml deve conter catalogo declarativo");
     assert!(
-        rules_toml.contains("[[rule]]"),
+        rules_toml.contains("[rules."),
         ".rules/rules.toml deve conter regras declarativas"
     );
 

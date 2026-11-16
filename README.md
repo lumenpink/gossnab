@@ -35,9 +35,11 @@ A saúde do container é auditada via probe em `/healthz`.
 ## 📋 Conformidade GOST
 
 Este projeto adota a norma **[GOST](https://gost.2lp.in)** (Gosplan Standard for Technical Software) e o perfil **[Lilya](https://lilya.2lp.in)**.
-- **Versão GOST:** `2.0.0`
+- **Versão GOST:** `3.0.0`
 - **Linguagens declaradas:** `rust`
 - **Licença:** `GPL-3.0`
+
+Desenvolvido com carinho travesti e rigor de engenharia no ecossistema [lumen.pink](https://lumen.pink).
 
 ## 📄 Licença
 

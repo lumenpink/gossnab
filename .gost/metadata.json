@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0.0",
+  "slug": "gossnab",
+  "title": "Gossnab",
+  "site_type": "app",
+  "tagline": "Comitê Estatal de Abastecimento Material-Técnico",
+  "summary": "Órgão central de abastecimento de artefatos, catálogo multi-repositório, triagem inteligente de tickets e barramento de eventos do ecossistema Gosplan.",
+  "abstract": "O Gossnab é o centro coordenador de artefatos, catálogo unificado e automações para os repositórios da plataforma. Ele segrega um daemon HTTP REST/OpenAPI (gossnabd) e utilitários interativos de linha de comando (gossnab e gn), operando como a SSOT do ecossistema.",
+  "tags": [
+    "gossnab",
+    "gosplan",
+    "catalog",
+    "artifacts",
+    "openapi",
+    "axum",
+    "triage",
+    "transfeminist"
+  ],
+  "icon": "📦",
+  "theme": {
+    "bg_color": "#1e1e2e",
+    "accent_color": "#cba6f7"
+  }
+}
