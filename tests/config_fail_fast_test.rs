@@ -76,3 +76,25 @@ fn test_config_resolution_hierarchy() {
     .unwrap();
     assert_eq!(res_flag, "https://flag.example.com");
 }
+
+#[test]
+fn test_mutation_whitespace_and_trim_sanitization() {
+    let temp_dir = tempdir().unwrap();
+    let local_cfg = temp_dir.path().join(".gossnab.toml");
+    let global_cfg = temp_dir.path().join("config.toml");
+
+    // Whitespace puro na flag não mascara configuração válida em env
+    let res_fallback = resolve_server_url_with_paths(
+        Some("   \t  \n "),
+        Some("  https://sanitized.example.com  "),
+        &local_cfg,
+        &global_cfg,
+    )
+    .unwrap();
+    assert_eq!(res_fallback, "https://sanitized.example.com");
+
+    // Whitespace puro em todas as fontes resulta em fail-fast determinístico
+    fs::write(&local_cfg, "[server]\nurl = \"   \"\n").unwrap();
+    let res_empty = resolve_server_url_with_paths(Some("  "), Some("   "), &local_cfg, &global_cfg);
+    assert!(res_empty.is_err());
+}
