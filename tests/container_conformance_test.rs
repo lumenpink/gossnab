@@ -15,12 +15,32 @@ fn test_dockerfile_and_compose_manifest_conformance() {
         dockerfile.contains("USER 1000:1000"),
         "Dockerfile deve exigir usuario 1000:1000 nao-root"
     );
+    assert!(
+        dockerfile.contains("openssh-client"),
+        "Dockerfile deve instalar openssh-client para deploy SSH"
+    );
+    assert!(
+        dockerfile.contains("ca-certificates"),
+        "Dockerfile deve conter ca-certificates para TLS seguro"
+    );
+    assert!(
+        dockerfile.contains("/usr/local/bin/kn"),
+        "Dockerfile deve incluir o binario kn do Kombinat"
+    );
 
     let compose = fs::read_to_string("compose.yaml")
         .expect("compose.yaml deve existir na raiz do repositorio");
     assert!(
         compose.contains("user: \"1000:1000\""),
         "compose.yaml deve declarar usuario 1000:1000"
+    );
+    assert!(
+        compose.contains("/data"),
+        "compose.yaml deve mapear volume /data para persistencia SQLite"
+    );
+    assert!(
+        compose.contains(":ro"),
+        "compose.yaml deve mapear chaves com protecao somente-leitura"
     );
     assert!(
         compose.contains("healthcheck:"),
