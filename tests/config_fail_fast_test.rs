@@ -1,3 +1,5 @@
+use clap::Parser;
+use gossnab::cli::{Cli, Commands};
 use gossnab::config::{resolve_server_url_with_paths, ConfigError};
 use std::fs;
 use tempfile::tempdir;
@@ -97,4 +99,17 @@ fn test_mutation_whitespace_and_trim_sanitization() {
     fs::write(&local_cfg, "[server]\nurl = \"   \"\n").unwrap();
     let res_empty = resolve_server_url_with_paths(Some("  "), Some("   "), &local_cfg, &global_cfg);
     assert!(res_empty.is_err());
+}
+
+#[test]
+fn test_cli_parsing_config_command() {
+    let parsed = Cli::try_parse_from(["gn", "config"]);
+    assert!(
+        parsed.is_ok(),
+        "gn config deve ser parseado sem panico de colisão de argumentos"
+    );
+    match parsed.unwrap().command {
+        Some(Commands::Config(_)) => {}
+        _ => panic!("Esperado subcomando Config"),
+    }
 }
