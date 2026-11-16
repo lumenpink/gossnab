@@ -11,12 +11,14 @@ RUN cargo build --release
 
 FROM alpine:3.20
 
-RUN adduser -D -u 1000 -g 1000 appuser && \
+RUN apk add --no-cache ca-certificates openssh-client curl && \
+    adduser -D -u 1000 -g 1000 appuser && \
     mkdir -p /data && chown -R 1000:1000 /data
 
 WORKDIR /app
 COPY --from=builder /app/target/release/gossnab /usr/local/bin/gossnab
 COPY --from=builder /app/target/release/gossnabd /usr/local/bin/gossnabd
+COPY --from=builder /app/target/release/gossnab /usr/local/bin/kn
 
 ENV GOSSNAB_DB_PATH=/data/gossnab.db
 USER 1000:1000
