@@ -56,3 +56,39 @@ fn test_resolve_kn_dispatch_arguments_with_delivery_toml() {
     assert_eq!(args[4], "--version");
     assert_eq!(args[5], "1.0.0");
 }
+
+#[test]
+fn test_mutation_kn_dispatch_fallback_without_delivery_toml() {
+    let ws = tempdir().unwrap();
+    let repo = ws.path().join("legado-sem-delivery");
+    fs::create_dir_all(repo.join(".git")).unwrap();
+
+    let args = gossnab::catalog::build_kn_dispatch_args(
+        ws.path(),
+        "legado-sem-delivery",
+        "2.0.0",
+        "nightly",
+    );
+
+    assert_eq!(args[0], "dispatch");
+    assert_eq!(args[1], "legado-sem-delivery");
+    assert_eq!(args[2], "2.0.0");
+    assert_eq!(args[3], "--channel");
+    assert_eq!(args[4], "nightly");
+}
+
+#[test]
+fn test_mutation_root_delivery_toml_detection() {
+    let ws = tempdir().unwrap();
+    let repo = ws.path().join("root-delivery-app");
+    fs::create_dir_all(repo.join(".git")).unwrap();
+    fs::write(repo.join("delivery.toml"), "[mobile]\n").unwrap();
+
+    let entries = scan_workspace(ws.path()).expect("scan workspace");
+    let entry = entries
+        .iter()
+        .find(|e| e.slug == "root-delivery-app")
+        .unwrap();
+    assert!(entry.has_delivery);
+    assert!(entry.delivery_targets.contains(&"mobile".to_string()));
+}
