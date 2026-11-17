@@ -16,6 +16,8 @@ fn test_catalog_serialization_and_discovery() {
         remote_url: Some("https://gambi.2lp.in/lumen/app-test.git".to_string()),
         aliases: vec!["test".to_string()],
         description: Some("Teste de catálogo".to_string()),
+        has_delivery: false,
+        delivery_targets: Vec::new(),
     });
 
     save_catalog(&cat, Some(&cat_path)).expect("save catalog");

@@ -1,4 +1,4 @@
-use gossnab::catalog::{scan_workspace, CatalogEntry};
+use gossnab::catalog::scan_workspace;
 use std::fs;
 use tempfile::tempdir;
 
@@ -47,12 +47,7 @@ fn test_resolve_kn_dispatch_arguments_with_delivery_toml() {
     fs::create_dir_all(repo.join(".gost")).unwrap();
     fs::write(repo.join(".gost/delivery.toml"), "[sites]\n").unwrap();
 
-    let args = gossnab::catalog::build_kn_dispatch_args(
-        ws.path(),
-        "travesti",
-        "1.0.0",
-        "stable",
-    );
+    let args = gossnab::catalog::build_kn_dispatch_args(ws.path(), "travesti", "1.0.0", "stable");
 
     assert_eq!(args[0], "delivery");
     assert_eq!(args[1], repo.to_string_lossy());

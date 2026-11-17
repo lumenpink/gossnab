@@ -16,6 +16,10 @@ pub struct CatalogEntry {
     pub aliases: Vec<String>,
     #[serde(default)]
     pub description: Option<String>,
+    #[serde(default)]
+    pub has_delivery: bool,
+    #[serde(default)]
+    pub delivery_targets: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -121,6 +125,18 @@ pub fn scan_workspace(dir: &Path) -> Result<Vec<CatalogEntry>, String> {
             }
         }
 
+        let delivery_path_gost = path.join(".gost/delivery.toml");
+        let delivery_path_root = path.join("delivery.toml");
+        let (has_delivery, delivery_targets) = if delivery_path_gost.exists() {
+            let targets = extract_delivery_targets(&delivery_path_gost);
+            (true, targets)
+        } else if delivery_path_root.exists() {
+            let targets = extract_delivery_targets(&delivery_path_root);
+            (true, targets)
+        } else {
+            (false, Vec::new())
+        };
+
         entries.push(CatalogEntry {
             slug: slug.clone(),
             name: slug,
@@ -128,11 +144,62 @@ pub fn scan_workspace(dir: &Path) -> Result<Vec<CatalogEntry>, String> {
             remote_url,
             aliases: Vec::new(),
             description: desc,
+            has_delivery,
+            delivery_targets,
         });
     }
 
     entries.sort_by(|a, b| a.slug.cmp(&b.slug));
     Ok(entries)
+}
+
+fn extract_delivery_targets(path: &Path) -> Vec<String> {
+    let mut targets = Vec::new();
+    if let Ok(content) = fs::read_to_string(path) {
+        let known = ["binaries", "artifacts", "mobile", "sites", "services"];
+        for line in content.lines() {
+            let trimmed = line.trim();
+            for k in &known {
+                if trimmed == format!("[{}]", k) && !targets.contains(&k.to_string()) {
+                    targets.push(k.to_string());
+                }
+            }
+        }
+    }
+    targets
+}
+
+/// Resolve os argumentos de despacho para o Kombinat (`kn`).
+/// Se o repositório contiver `.gost/delivery.toml`, delega via `kn delivery`.
+/// Caso contrário, realiza fallback para o tradicional `kn dispatch`.
+pub fn build_kn_dispatch_args(
+    workspace_dir: &Path,
+    app: &str,
+    version: &str,
+    channel: &str,
+) -> Vec<String> {
+    let repo_dir = workspace_dir.join(app);
+    let has_delivery =
+        repo_dir.join(".gost/delivery.toml").exists() || repo_dir.join("delivery.toml").exists();
+
+    if has_delivery {
+        vec![
+            "delivery".to_string(),
+            repo_dir.to_string_lossy().to_string(),
+            "--channel".to_string(),
+            channel.to_string(),
+            "--version".to_string(),
+            version.to_string(),
+        ]
+    } else {
+        vec![
+            "dispatch".to_string(),
+            app.to_string(),
+            version.to_string(),
+            "--channel".to_string(),
+            channel.to_string(),
+        ]
+    }
 }
 
 pub fn filter_local_repos(
@@ -256,6 +323,15 @@ pub fn cmd_catalog_scan(
         resolved_dir.display(),
         found.len()
     );
+    for entry in &found {
+        if entry.has_delivery {
+            println!(
+                "    • {} [delivery.toml: {}]",
+                entry.slug,
+                entry.delivery_targets.join(", ")
+            );
+        }
+    }
 
     let mut repos_to_ingest = Vec::new();
     for entry in found {

@@ -388,16 +388,18 @@ pub async fn post_forgejo_webhook(
         let channel_task = channel.clone();
         let id_task = dispatch_id;
         let db_task = state.db.clone();
+        let workspace_task = crate::config::resolve_workspace_root()
+            .unwrap_or_else(|_| std::path::PathBuf::from("."));
 
         tokio::spawn(async move {
             let mut cmd = tokio::process::Command::new("kn");
-            cmd.args([
-                "dispatch",
+            let args = crate::catalog::build_kn_dispatch_args(
+                &workspace_task,
                 &app_task,
                 &version_task,
-                "--channel",
                 &channel_task,
-            ]);
+            );
+            cmd.args(&args);
 
             match cmd.output().await {
                 Ok(out) => {
