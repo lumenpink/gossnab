@@ -25,3 +25,8 @@ O manifesto declarativo `.gost/delivery.toml` deve expressar essas duas frentes 
 ## 3. Árvore de Decisão Técnica (Natasha)
 - **Por que declarar `[binaries]` e `[services]`?**
   Diferente do CCCP (que é apenas CLI), o Gossnab possui um serviço persistente conteinerizado rodando na infraestrutura central e binários distribuídos aos operadores. A presença ativa mapeia precisamente as duas entregas sem overhead.
+
+## 4. Laudo de Resolução (Fase 9)
+- **Status:** Concluído com 100% de conformidade GOST.
+- **Implementação:** Arquivo `.gost/delivery.toml` com seções `[binaries]` (target `banca`) e `[services]` (target `ssh-docker`, compose `stacks/gossnab/compose.yaml` e probe `/api/v1/healthz`).
+- **Validação:** Testes em `tests/delivery_manifest_spec.rs`, conformidade integral de 24 checks no `cccp check --strict`.
