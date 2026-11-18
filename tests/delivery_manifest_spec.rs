@@ -16,3 +16,11 @@ fn test_gossnab_delivery_manifest_exists_and_declares_targets() {
         ".gost/delivery.toml deve conter a seção [services]"
     );
 }
+
+#[test]
+fn test_mutation_gossnab_delivery_manifest_fields() {
+    let manifest_path = Path::new(".gost/delivery.toml");
+    let content = fs::read_to_string(manifest_path).unwrap();
+    assert!(content.contains("compose_file = \"stacks/gossnab/compose.yaml\""));
+    assert!(content.contains("health_probe = \"/api/v1/healthz\""));
+}
