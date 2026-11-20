@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **test:** alinhar teste de conformidade com padrao .gost da norma v3 (closes #29)
 - **cli:** purgar campo conflitante server de ConfigArgs eliminando panico em gn config (closes #18)
 
 ### Changed
