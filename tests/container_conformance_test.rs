@@ -32,8 +32,8 @@ fn test_dockerfile_and_compose_manifest_conformance() {
         "Dockerfile nao deve mascarar o proprio binario gossnab como /usr/local/bin/kn"
     );
     assert!(
-        dockerfile.contains("api/packages/lumen/generic/kombinat/nightly/kn-linux-amd64"),
-        "Dockerfile deve baixar o binario real kn-linux-amd64 dos Generic Packages do Kombinat"
+        dockerfile.contains("api/packages/lumen/generic/kombinat/nightly/kn"),
+        "Dockerfile deve baixar o binario real kn dos Generic Packages do Kombinat"
     );
 
     let compose = fs::read_to_string("compose.yaml")

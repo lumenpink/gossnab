@@ -20,7 +20,7 @@ COPY --from=builder /app/target/release/gossnab /usr/local/bin/gossnab
 COPY --from=builder /app/target/release/gossnabd /usr/local/bin/gossnabd
 
 ARG KN_CACHEBUST=1
-RUN curl -fsSL https://gambi.2lp.in/api/packages/lumen/generic/kombinat/nightly/kn-linux-amd64 -o /usr/local/bin/kn && \
+RUN curl -fsSL https://gambi.2lp.in/api/packages/lumen/generic/kombinat/nightly/kn -o /usr/local/bin/kn && \
     chmod +x /usr/local/bin/kn
 
 ENV GOSSNAB_DB_PATH=/data/gossnab.db
