@@ -18,7 +18,10 @@ RUN apk add --no-cache ca-certificates openssh-client curl && \
 WORKDIR /app
 COPY --from=builder /app/target/release/gossnab /usr/local/bin/gossnab
 COPY --from=builder /app/target/release/gossnabd /usr/local/bin/gossnabd
-COPY --from=builder /app/target/release/gossnab /usr/local/bin/kn
+
+ARG KN_CACHEBUST=1
+RUN curl -fsSL https://gambi.2lp.in/api/packages/lumen/generic/kombinat/nightly/kn-linux-amd64 -o /usr/local/bin/kn && \
+    chmod +x /usr/local/bin/kn
 
 ENV GOSSNAB_DB_PATH=/data/gossnab.db
 USER 1000:1000
