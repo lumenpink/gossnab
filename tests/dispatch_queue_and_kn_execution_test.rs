@@ -17,10 +17,12 @@ fn test_database_dispatch_persistence_and_transition() {
         app: "lauda".to_string(),
         version: "1.4.0".to_string(),
         channel: "stable".to_string(),
+        kind: "cd".to_string(),
         status: "pending".to_string(),
         error_message: None,
         created_at: "2026-11-16T20:00:00Z".to_string(),
         updated_at: "2026-11-16T20:00:00Z".to_string(),
+        ..Default::default()
     };
 
     db.insert_dispatch(&record).expect("insert dispatch");
@@ -77,10 +79,12 @@ fn test_mutation_dispatch_status_failed_and_channel_variants() {
         app: "cccp".to_string(),
         version: "3.3.0-dev.12".to_string(),
         channel: "nightly".to_string(),
+        kind: "cd".to_string(),
         status: "pending".to_string(),
         error_message: None,
         created_at: "2026-11-16T20:10:00Z".to_string(),
         updated_at: "2026-11-16T20:10:00Z".to_string(),
+        ..Default::default()
     };
     db.insert_dispatch(&d_nightly).unwrap();
 

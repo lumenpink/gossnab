@@ -98,16 +98,13 @@ fn test_ci_docker_pipeline_conformance() {
         "Workflow deve disparar em refs/heads/main"
     );
     assert!(
-        ci_yaml.contains("~/stacks/gossnab"),
-        "Workflow deve apontar para o diretório de stack ~/stacks/gossnab"
+        !ci_yaml.contains("docker compose pull") && !ci_yaml.contains("id_obizero"),
+        "Workflow não deve executar reset SSH direto de container (orquestração delegada ao Kombinat)"
     );
+    let delivery =
+        fs::read_to_string(".gost/delivery.toml").expect(".gost/delivery.toml deve existir");
     assert!(
-        ci_yaml.contains("docker compose pull")
-            || ci_yaml.contains("docker compose -f compose.yaml pull"),
-        "Workflow deve atualizar a imagem via compose pull"
-    );
-    assert!(
-        ci_yaml.contains("OLD_IMAGE_ID") && ci_yaml.contains("Rollback"),
-        "Workflow deve conter procedimento de rollback para OLD_IMAGE_ID"
+        delivery.contains("[services]") && delivery.contains("obizero"),
+        ".gost/delivery.toml deve declarar [services] com nó obizero para o Kombinat"
     );
 }

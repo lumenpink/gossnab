@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gossnab — Painel de CD &amp; Kombinat</title>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --panel: #171a21;
+      --border: #262b36;
+      --text: #e6e9ef;
+      --muted: #8b95a7;
+      --accent: #e05263;
+      --ok: #3fb950;
+      --warn: #d29922;
+      --err: #f85149;
+      --info: #58a6ff;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 1rem 1.5rem;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+    }
+    header h1 {
+      margin: 0;
+      font-size: 1.15rem;
+      letter-spacing: 0.02em;
+    }
+    header h1 span { color: var(--accent); }
+    .meta {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    .dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--ok);
+    }
+    main {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 1.25rem 1.5rem 2.5rem;
+    }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 0.75rem;
+      margin-bottom: 1.25rem;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.85rem 1rem;
+    }
+    .card .label { font-size: 0.78rem; color: var(--muted); text-transform: uppercase; }
+    .card .val { font-size: 1.5rem; font-weight: 700; margin-top: 0.2rem; }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      margin-bottom: 1rem;
+    }
+    .tabs, .filters { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+    button, input, select {
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.45rem 0.75rem;
+      font-size: 0.88rem;
+    }
+    button { cursor: pointer; }
+    button.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      font-weight: 600;
+    }
+    button:hover:not(.active) { border-color: var(--muted); }
+    .table-wrap {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow-x: auto;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td {
+      text-align: left;
+      padding: 0.65rem 0.85rem;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    th { color: var(--muted); font-weight: 600; font-size: 0.78rem; text-transform: uppercase; }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: rgba(255,255,255,0.02); }
+    .badge {
+      display: inline-block;
+      padding: 0.15rem 0.5rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+    }
+    .st-success { background: rgba(63,185,80,0.16); color: var(--ok); }
+    .st-failed { background: rgba(248,81,73,0.16); color: var(--err); }
+    .st-running { background: rgba(88,166,255,0.16); color: var(--info); }
+    .st-pending { background: rgba(210,153,34,0.16); color: var(--warn); }
+    .kind-bump { background: rgba(224,82,99,0.16); color: var(--accent); }
+    .kind-cd { background: rgba(139,149,167,0.16); color: var(--text); }
+    .mono { font-family: var(--mono); font-size: 0.82rem; }
+    .log-panel {
+      margin-top: 1.25rem;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem;
+      display: none;
+    }
+    .log-panel.open { display: block; }
+    .log-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      margin-bottom: 0.75rem;
+    }
+    pre {
+      margin: 0;
+      padding: 0.9rem;
+      background: #090b0e;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      overflow-x: auto;
+      max-height: 460px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .empty { padding: 2rem; text-align: center; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1><span>★</span> Gossnab — Painel de CD &amp; Kombinat</h1>
+    <div class="meta">
+      <span class="dot"></span>
+      <span id="last-sync">Sincronizando...</span>
+      <a href="/swagger-ui" style="color:var(--info);text-decoration:none;">OpenAPI</a>
+      <button id="btn-refresh" type="button">Atualizar</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stats">
+      <div class="card"><div class="label">Total</div><div class="val" id="st-total">0</div></div>
+      <div class="card"><div class="label">Em Execução</div><div class="val" style="color:var(--info)" id="st-running">0</div></div>
+      <div class="card"><div class="label">Sucesso</div><div class="val" style="color:var(--ok)" id="st-success">0</div></div>
+      <div class="card"><div class="label">Falhas</div><div class="val" style="color:var(--err)" id="st-failed">0</div></div>
+      <div class="card"><div class="label">Bumps</div><div class="val" style="color:var(--accent)" id="st-bumps">0</div></div>
+    </section>
+
+    <section class="toolbar">
+      <div class="tabs">
+        <button class="active" data-kind="">Todos</button>
+        <button data-kind="cd">CD Dispatches</button>
+        <button data-kind="bump">Bumps &amp; Cascata</button>
+      </div>
+      <div class="filters">
+        <input id="filter-app" type="search" placeholder="Filtrar por app...">
+        <select id="filter-status">
+          <option value="">Todos os status</option>
+          <option value="running">running</option>
+          <option value="pending">pending</option>
+          <option value="success">success</option>
+          <option value="failed">failed</option>
+        </select>
+      </div>
+    </section>
+
+    <section class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>App</th>
+            <th>Tipo</th>
+            <th>Versão</th>
+            <th>Canal</th>
+            <th>Status</th>
+            <th>Duração</th>
+            <th>Atualizado</th>
+            <th>Ação</th>
+          </tr>
+        </thead>
+        <tbody id="rows">
+          <tr><td colspan="8" class="empty">Carregando dispatches do Kombinat...</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="log-panel" class="log-panel">
+      <div class="log-header">
+        <div>
+          <strong id="log-title">Log do Kombinat</strong>
+          <div id="log-cmd" class="mono" style="color:var(--muted);margin-top:0.2rem;"></div>
+        </div>
+        <div style="display:flex;gap:0.5rem;">
+          <button id="btn-copy-log" type="button">Copiar Log</button>
+          <button id="btn-close-log" type="button">Fechar</button>
+        </div>
+      </div>
+      <pre id="log-body"></pre>
+    </section>
+  </main>
+
+  <script>
+    let currentKind = '';
+    let selectedId = null;
+
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+
+    function fmtDuration(ms) {
+      if (ms == null) return '-';
+      if (ms < 1000) return ms + 'ms';
+      return (ms / 1000).toFixed(2) + 's';
+    }
+
+    function fmtTime(iso) {
+      if (!iso) return '-';
+      const d = new Date(iso);
+      return isNaN(d) ? iso : d.toLocaleString('pt-BR');
+    }
+
+    async function loadDispatches() {
+      const params = new URLSearchParams();
+      const app = document.getElementById('filter-app').value.trim();
+      const status = document.getElementById('filter-status').value;
+      if (currentKind) params.set('kind', currentKind);
+      if (app) params.set('app', app);
+      if (status) params.set('status', status);
+      params.set('limit', '100');
+
+      try {
+        const res = await fetch('/api/v1/dispatches?' + params.toString());
+        const items = await res.json();
+        renderTable(items);
+        document.getElementById('last-sync').textContent = 'Atualizado às ' + new Date().toLocaleTimeString('pt-BR');
+        if (selectedId) loadLog(selectedId, true);
+      } catch (err) {
+        document.getElementById('last-sync').textContent = 'Erro ao sincronizar: ' + err.message;
+      }
+    }
+
+    function renderTable(items) {
+      document.getElementById('st-total').textContent = items.length;
+      document.getElementById('st-running').textContent = items.filter(i => i.status === 'running' || i.status === 'pending').length;
+      document.getElementById('st-success').textContent = items.filter(i => i.status === 'success').length;
+      document.getElementById('st-failed').textContent = items.filter(i => i.status === 'failed').length;
+      document.getElementById('st-bumps').textContent = items.filter(i => i.kind === 'bump').length;
+
+      const tbody = document.getElementById('rows');
+      if (!items.length) {
+        tbody.innerHTML = '<tr><td colspan="8" class="empty">Nenhum dispatch registrado para os filtros atuais.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = items.map(item => `
+        <tr>
+          <td><strong>${esc(item.app)}</strong></td>
+          <td><span class="badge kind-${esc(item.kind || 'cd')}">${esc(item.kind || 'cd')}</span></td>
+          <td class="mono">${esc(item.version)}</td>
+          <td>${esc(item.channel)}</td>
+          <td><span class="badge st-${esc(item.status)}">${esc(item.status)}</span></td>
+          <td class="mono">${fmtDuration(item.duration_ms)}</td>
+          <td>${fmtTime(item.updated_at)}</td>
+          <td><button type="button" onclick="loadLog('${esc(item.id)}')">Ver Log</button></td>
+        </tr>
+      `).join('');
+    }
+
+    async function loadLog(id, silent = false) {
+      selectedId = id;
+      const res = await fetch('/api/v1/dispatches/' + encodeURIComponent(id));
+      if (!res.ok) return;
+      const d = await res.json();
+      document.getElementById('log-title').textContent = `${d.app} @ ${d.version} [${d.kind || 'cd'} • ${d.status}]`;
+      document.getElementById('log-cmd').textContent = d.command ? '$ ' + d.command : '';
+      const out = d.log_output || d.error_message || '(sem saída registrada)';
+      document.getElementById('log-body').textContent = out;
+      const panel = document.getElementById('log-panel');
+      panel.classList.add('open');
+      if (!silent) panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    document.querySelectorAll('.tabs button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tabs button').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentKind = btn.dataset.kind;
+        loadDispatches();
+      });
+    });
+    document.getElementById('filter-app').addEventListener('input', loadDispatches);
+    document.getElementById('filter-status').addEventListener('change', loadDispatches);
+    document.getElementById('btn-refresh').addEventListener('click', loadDispatches);
+    document.getElementById('btn-close-log').addEventListener('click', () => {
+      selectedId = null;
+      document.getElementById('log-panel').classList.remove('open');
+    });
+    document.getElementById('btn-copy-log').addEventListener('click', () => {
+      navigator.clipboard.writeText(document.getElementById('log-body').textContent || '');
+    });
+
+    loadDispatches();
+    setInterval(loadDispatches, 5000);
+  </script>
+</body>
+</html>

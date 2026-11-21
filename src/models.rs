@@ -60,18 +60,30 @@ pub struct StagingArtifact {
     pub staging_download_url: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct DispatchRecord {
     pub id: String,
     pub app: String,
     pub version: String,
     pub channel: String,
+    #[serde(default = "default_dispatch_kind")]
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
     pub status: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error_message: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub log_output: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<i64>,
     pub created_at: String,
     pub updated_at: String,
+}
+
+fn default_dispatch_kind() -> String {
+    "cd".to_string()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]

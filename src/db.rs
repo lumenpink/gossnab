@@ -53,14 +53,28 @@ impl Database {
                 app TEXT NOT NULL,
                 version TEXT NOT NULL,
                 channel TEXT NOT NULL,
+                kind TEXT NOT NULL DEFAULT 'cd',
+                command TEXT,
                 status TEXT NOT NULL,
                 error_message TEXT,
+                log_output TEXT,
+                duration_ms INTEGER,
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             )",
             [],
         )
         .map_err(|e| format!("Falha ao inicializar schema de dispatches: {}", e))?;
+
+        // Migração aditiva idempotente para bancos já existentes
+        for alter in [
+            "ALTER TABLE dispatches ADD COLUMN kind TEXT NOT NULL DEFAULT 'cd'",
+            "ALTER TABLE dispatches ADD COLUMN command TEXT",
+            "ALTER TABLE dispatches ADD COLUMN log_output TEXT",
+            "ALTER TABLE dispatches ADD COLUMN duration_ms INTEGER",
+        ] {
+            let _ = conn.execute(alter, []);
+        }
 
         Ok(Self {
             conn: Mutex::new(conn),
@@ -177,16 +191,25 @@ impl Database {
 
     pub fn insert_dispatch(&self, record: &crate::models::DispatchRecord) -> Result<(), String> {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let kind = if record.kind.trim().is_empty() {
+            "cd"
+        } else {
+            record.kind.as_str()
+        };
         conn.execute(
-            "INSERT INTO dispatches (id, app, version, channel, status, error_message, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            "INSERT INTO dispatches (id, app, version, channel, kind, command, status, error_message, log_output, duration_ms, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
             params![
                 record.id,
                 record.app,
                 record.version,
                 record.channel,
+                kind,
+                record.command,
                 record.status,
                 record.error_message,
+                record.log_output,
+                record.duration_ms,
                 record.created_at,
                 record.updated_at,
             ],
@@ -202,7 +225,7 @@ impl Database {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
         let mut stmt = conn
             .prepare(
-                "SELECT id, app, version, channel, status, error_message, created_at, updated_at
+                "SELECT id, app, version, channel, kind, command, status, error_message, log_output, duration_ms, created_at, updated_at
                  FROM dispatches WHERE status = ?1 ORDER BY created_at ASC",
             )
             .map_err(|e| e.to_string())?;
@@ -214,10 +237,16 @@ impl Database {
                     app: row.get(1)?,
                     version: row.get(2)?,
                     channel: row.get(3)?,
-                    status: row.get(4)?,
-                    error_message: row.get(5)?,
-                    created_at: row.get(6)?,
-                    updated_at: row.get(7)?,
+                    kind: row
+                        .get::<_, Option<String>>(4)?
+                        .unwrap_or_else(|| "cd".to_string()),
+                    command: row.get(5)?,
+                    status: row.get(6)?,
+                    error_message: row.get(7)?,
+                    log_output: row.get(8)?,
+                    duration_ms: row.get(9)?,
+                    created_at: row.get(10)?,
+                    updated_at: row.get(11)?,
                 })
             })
             .map_err(|e| e.to_string())?;
@@ -227,6 +256,107 @@ impl Database {
             res.push(r.map_err(|e| e.to_string())?);
         }
         Ok(res)
+    }
+
+    pub fn list_dispatches(
+        &self,
+        app_filter: Option<&str>,
+        status_filter: Option<&str>,
+        kind_filter: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<crate::models::DispatchRecord>, String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, app, version, channel, kind, command, status, error_message, log_output, duration_ms, created_at, updated_at
+                 FROM dispatches ORDER BY created_at DESC LIMIT ?1",
+            )
+            .map_err(|e| e.to_string())?;
+
+        let cap = limit.clamp(1, 500) as i64;
+        let rows = stmt
+            .query_map(params![cap], |row| {
+                Ok(crate::models::DispatchRecord {
+                    id: row.get(0)?,
+                    app: row.get(1)?,
+                    version: row.get(2)?,
+                    channel: row.get(3)?,
+                    kind: row
+                        .get::<_, Option<String>>(4)?
+                        .unwrap_or_else(|| "cd".to_string()),
+                    command: row.get(5)?,
+                    status: row.get(6)?,
+                    error_message: row.get(7)?,
+                    log_output: row.get(8)?,
+                    duration_ms: row.get(9)?,
+                    created_at: row.get(10)?,
+                    updated_at: row.get(11)?,
+                })
+            })
+            .map_err(|e| e.to_string())?;
+
+        let mut res = Vec::new();
+        for r in rows {
+            let item = r.map_err(|e| e.to_string())?;
+            if let Some(a) = app_filter {
+                if !a.trim().is_empty()
+                    && !item.app.to_lowercase().contains(&a.trim().to_lowercase())
+                {
+                    continue;
+                }
+            }
+            if let Some(s) = status_filter {
+                if !s.trim().is_empty() && !item.status.eq_ignore_ascii_case(s.trim()) {
+                    continue;
+                }
+            }
+            if let Some(k) = kind_filter {
+                if !k.trim().is_empty() && !item.kind.eq_ignore_ascii_case(k.trim()) {
+                    continue;
+                }
+            }
+            res.push(item);
+        }
+        Ok(res)
+    }
+
+    pub fn get_dispatch_by_id(
+        &self,
+        id: &str,
+    ) -> Result<Option<crate::models::DispatchRecord>, String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, app, version, channel, kind, command, status, error_message, log_output, duration_ms, created_at, updated_at
+                 FROM dispatches WHERE id = ?1",
+            )
+            .map_err(|e| e.to_string())?;
+
+        let mut rows = stmt
+            .query_map(params![id], |row| {
+                Ok(crate::models::DispatchRecord {
+                    id: row.get(0)?,
+                    app: row.get(1)?,
+                    version: row.get(2)?,
+                    channel: row.get(3)?,
+                    kind: row
+                        .get::<_, Option<String>>(4)?
+                        .unwrap_or_else(|| "cd".to_string()),
+                    command: row.get(5)?,
+                    status: row.get(6)?,
+                    error_message: row.get(7)?,
+                    log_output: row.get(8)?,
+                    duration_ms: row.get(9)?,
+                    created_at: row.get(10)?,
+                    updated_at: row.get(11)?,
+                })
+            })
+            .map_err(|e| e.to_string())?;
+
+        match rows.next() {
+            Some(r) => Ok(Some(r.map_err(|e| e.to_string())?)),
+            None => Ok(None),
+        }
     }
 
     pub fn update_dispatch_status(
@@ -240,6 +370,24 @@ impl Database {
         conn.execute(
             "UPDATE dispatches SET status = ?1, error_message = ?2, updated_at = ?3 WHERE id = ?4",
             params![status, error_message, now, id],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    pub fn update_dispatch_result(
+        &self,
+        id: &str,
+        status: &str,
+        error_message: Option<&str>,
+        log_output: Option<&str>,
+        duration_ms: Option<i64>,
+    ) -> Result<(), String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let now = chrono::Utc::now().to_rfc3339();
+        conn.execute(
+            "UPDATE dispatches SET status = ?1, error_message = ?2, log_output = ?3, duration_ms = ?4, updated_at = ?5 WHERE id = ?6",
+            params![status, error_message, log_output, duration_ms, now, id],
         )
         .map_err(|e| e.to_string())?;
         Ok(())

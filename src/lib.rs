@@ -14,6 +14,7 @@ pub mod webhooks;
 use axum::{
     extract::State,
     http::StatusCode,
+    response::Html,
     routing::{get, post},
     Json, Router,
 };
@@ -28,6 +29,8 @@ use webhooks::WebhookPayload;
     paths(
         get_healthz,
         get_queue,
+        get_dispatches,
+        get_dispatch_detail,
         get_pending_cd,
         post_deployment_event,
         get_app_update,
@@ -44,6 +47,7 @@ use webhooks::WebhookPayload;
             App,
             PipelineRun,
             StagingArtifact,
+            DispatchRecord,
             DeploymentEvent,
             QueueItem,
             QueueResponse,
@@ -72,6 +76,113 @@ pub struct ApiDoc;
 pub fn openapi_yaml() -> Result<String, serde_yaml::Error> {
     let doc = ApiDoc::openapi();
     doc.to_yaml()
+}
+
+/// Sanitiza tokens e segredos de logs antes de persistir no SQLite ou expor na UI.
+pub fn sanitize_log_output(raw: &str) -> String {
+    let mut out_lines = Vec::new();
+    for line in raw.lines() {
+        let mut tokens: Vec<String> = Vec::new();
+        let mut redact_next = false;
+        for part in line.split_whitespace() {
+            if redact_next {
+                tokens.push("[REDACTED]".to_string());
+                redact_next = false;
+                continue;
+            }
+            let lower = part.to_ascii_lowercase();
+            if lower == "bearer" || lower == "token" {
+                tokens.push(part.to_string());
+                redact_next = true;
+                continue;
+            }
+            if let Some((k, _v)) = part.split_once('=') {
+                let ku = k.to_ascii_uppercase();
+                if ku.contains("TOKEN")
+                    || ku.contains("SECRET")
+                    || ku.contains("PASSWORD")
+                    || ku.contains("PASSWD")
+                    || ku.contains("API_KEY")
+                    || ku.contains("PRIVATE_KEY")
+                {
+                    tokens.push(format!("{}=[REDACTED]", k));
+                    continue;
+                }
+            }
+            tokens.push(part.to_string());
+        }
+        out_lines.push(tokens.join(" "));
+    }
+    out_lines.join("\n")
+}
+
+pub async fn get_dashboard_ui() -> Html<&'static str> {
+    Html(include_str!("ui/dashboard.html"))
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct DispatchesQuery {
+    pub app: Option<String>,
+    pub status: Option<String>,
+    pub kind: Option<String>,
+    pub limit: Option<usize>,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/dispatches",
+    params(
+        ("app" = Option<String>, Query, description = "Filtro parcial pelo nome do app"),
+        ("status" = Option<String>, Query, description = "Filtro por status (pending, running, success, failed)"),
+        ("kind" = Option<String>, Query, description = "Filtro por tipo (cd ou bump)"),
+        ("limit" = Option<usize>, Query, description = "Limite de registros retornados (padrao 50)"),
+    ),
+    responses(
+        (status = 200, description = "Historico de execucoes do Kombinat (CD e bumps)", body = Vec<DispatchRecord>)
+    )
+)]
+pub async fn get_dispatches(
+    State(state): State<Arc<AppState>>,
+    axum::extract::Query(query): axum::extract::Query<DispatchesQuery>,
+) -> Json<Vec<DispatchRecord>> {
+    let limit = query.limit.unwrap_or(50);
+    let items = if let Some(ref db) = state.db {
+        db.list_dispatches(
+            query.app.as_deref(),
+            query.status.as_deref(),
+            query.kind.as_deref(),
+            limit,
+        )
+        .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    Json(items)
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/dispatches/{id}",
+    params(
+        ("id" = String, Path, description = "Identificador do dispatch"),
+    ),
+    responses(
+        (status = 200, description = "Detalhes e log sanitizado do dispatch", body = DispatchRecord),
+        (status = 404, description = "Dispatch nao encontrado")
+    )
+)]
+pub async fn get_dispatch_detail(
+    State(state): State<Arc<AppState>>,
+    axum::extract::Path(id): axum::extract::Path<String>,
+) -> Result<Json<DispatchRecord>, StatusCode> {
+    let found = state
+        .db
+        .as_ref()
+        .and_then(|db| db.get_dispatch_by_id(&id).ok().flatten());
+    match found {
+        Some(rec) => Ok(Json(rec)),
+        None => Err(StatusCode::NOT_FOUND),
+    }
 }
 
 #[utoipa::path(
@@ -350,14 +461,28 @@ pub async fn post_forgejo_webhook(
 
         let now = chrono::Utc::now().to_rfc3339();
         let dispatch_id = format!("disp-{}", uuid::Uuid::new_v4());
+        let workspace_task = crate::config::resolve_workspace_root()
+            .unwrap_or_else(|_| std::path::PathBuf::from("."));
+        let kn_args =
+            crate::catalog::build_kn_dispatch_args(&workspace_task, &app, &version, &channel);
+        let kind = if kn_args.iter().any(|a| a == "cascade" || a == "bump") {
+            "bump".to_string()
+        } else {
+            "cd".to_string()
+        };
+        let command_str = format!("kn {}", kn_args.join(" "));
 
         let record = DispatchRecord {
             id: dispatch_id.clone(),
             app: app.clone(),
             version: version.clone(),
             channel: channel.clone(),
+            kind,
+            command: Some(command_str),
             status: "pending".to_string(),
             error_message: None,
+            log_output: None,
+            duration_ms: None,
             created_at: now.clone(),
             updated_at: now.clone(),
         };
@@ -383,41 +508,65 @@ pub async fn post_forgejo_webhook(
             });
         }
 
-        let app_task = app.clone();
-        let version_task = version.clone();
-        let channel_task = channel.clone();
         let id_task = dispatch_id;
         let db_task = state.db.clone();
-        let workspace_task = crate::config::resolve_workspace_root()
-            .unwrap_or_else(|_| std::path::PathBuf::from("."));
 
         tokio::spawn(async move {
+            if let Some(ref db) = db_task {
+                let _ = db.update_dispatch_status(&id_task, "running", None);
+            }
+            let started = std::time::Instant::now();
             let mut cmd = tokio::process::Command::new("kn");
-            let args = crate::catalog::build_kn_dispatch_args(
-                &workspace_task,
-                &app_task,
-                &version_task,
-                &channel_task,
-            );
-            cmd.args(&args);
+            cmd.args(&kn_args);
 
             match cmd.output().await {
                 Ok(out) => {
+                    let duration_ms = started.elapsed().as_millis() as i64;
+                    let stdout = String::from_utf8_lossy(&out.stdout);
+                    let stderr = String::from_utf8_lossy(&out.stderr);
+                    let combined = if stderr.trim().is_empty() {
+                        stdout.to_string()
+                    } else if stdout.trim().is_empty() {
+                        stderr.to_string()
+                    } else {
+                        format!("{}\n--- stderr ---\n{}", stdout, stderr)
+                    };
+                    let clean_log = sanitize_log_output(&combined);
+
                     if out.status.success() {
                         if let Some(ref db) = db_task {
-                            let _ = db.update_dispatch_status(&id_task, "success", None);
+                            let _ = db.update_dispatch_result(
+                                &id_task,
+                                "success",
+                                None,
+                                Some(&clean_log),
+                                Some(duration_ms),
+                            );
                         }
                     } else {
-                        let err = String::from_utf8_lossy(&out.stderr).to_string();
+                        let clean_err = sanitize_log_output(&stderr);
                         if let Some(ref db) = db_task {
-                            let _ = db.update_dispatch_status(&id_task, "failed", Some(&err));
+                            let _ = db.update_dispatch_result(
+                                &id_task,
+                                "failed",
+                                Some(&clean_err),
+                                Some(&clean_log),
+                                Some(duration_ms),
+                            );
                         }
                     }
                 }
                 Err(e) => {
-                    let err = format!("Falha ao invocar kn dispatch: {}", e);
+                    let duration_ms = started.elapsed().as_millis() as i64;
+                    let err = sanitize_log_output(&format!("Falha ao invocar kn dispatch: {}", e));
                     if let Some(ref db) = db_task {
-                        let _ = db.update_dispatch_status(&id_task, "failed", Some(&err));
+                        let _ = db.update_dispatch_result(
+                            &id_task,
+                            "failed",
+                            Some(&err),
+                            Some(&err),
+                            Some(duration_ms),
+                        );
                     }
                 }
             }
@@ -471,8 +620,11 @@ pub fn app_router() -> Router {
 pub fn app_router_with_state(state: Arc<AppState>) -> Router {
     Router::new()
         .merge(SwaggerUi::new("/swagger-ui").url("/api/v1/openapi.json", ApiDoc::openapi()))
+        .route("/", get(get_dashboard_ui))
         .route("/healthz", get(get_healthz))
         .route("/api/v1/queue", get(get_queue))
+        .route("/api/v1/dispatches", get(get_dispatches))
+        .route("/api/v1/dispatches/:id", get(get_dispatch_detail))
         .route("/api/v1/artifacts/pending-cd", get(get_pending_cd))
         .route("/api/v1/events/deployment", post(post_deployment_event))
         .route("/api/v1/apps/:slug/update", get(get_app_update))
