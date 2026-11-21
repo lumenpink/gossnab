@@ -155,3 +155,39 @@ fn test_detect_repo_license_variants() {
         "Apache-2.0 OR MIT"
     );
 }
+
+#[tokio::test]
+async fn test_forgejo_webhook_ignores_container_sha256_digests() {
+    let tmp = NamedTempFile::new().unwrap();
+    let db = Arc::new(Database::open(tmp.path()).unwrap());
+    let state = Arc::new(AppState {
+        db: Some(db.clone()),
+        ..Default::default()
+    });
+    let app = gossnab::app_router_with_state(state);
+
+    let payload = serde_json::json!({
+        "action": "created",
+        "package": {
+            "name": "lacraia",
+            "version": "sha256:ad80480086752aaf8ad8069a39310545723b5521e71b9f05aec17e06bc10f2f3"
+        }
+    });
+    let res = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/webhooks/forgejo")
+                .header("content-type", "application/json")
+                .body(Body::from(payload.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::ACCEPTED);
+    let list = db.list_dispatches(None, None, None, 10).unwrap();
+    assert!(
+        list.is_empty(),
+        "Digest sha256:* de container nao deve gerar dispatch de CD"
+    );
+}

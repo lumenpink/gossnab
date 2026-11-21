@@ -131,22 +131,26 @@
     .kind-bump { background: rgba(224,82,99,0.16); color: var(--accent); }
     .kind-cd { background: rgba(139,149,167,0.16); color: var(--text); }
     .mono { font-family: var(--mono); font-size: 0.82rem; }
-    .log-panel {
-      margin-top: 1.25rem;
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 1rem;
-      display: none;
+    .ver-cell {
+      max-width: 220px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
-    .log-panel.open { display: block; }
-    .log-header {
+    tr.disp-row { cursor: pointer; }
+    tr.disp-row.expanded td { background: rgba(224,82,99,0.08); }
+    tr.log-inline-row td {
+      padding: 0.75rem 1rem 1rem;
+      background: #11141a;
+      white-space: normal;
+    }
+    .log-inline-header {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 0.5rem;
-      margin-bottom: 0.75rem;
+      margin-bottom: 0.5rem;
     }
     pre {
       margin: 0;
@@ -239,20 +243,6 @@
         </tbody>
       </table>
     </section>
-
-    <section id="log-panel" class="log-panel">
-      <div class="log-header">
-        <div>
-          <strong id="log-title">Log do Kombinat</strong>
-          <div id="log-cmd" class="mono" style="color:var(--muted);margin-top:0.2rem;"></div>
-        </div>
-        <div style="display:flex;gap:0.5rem;">
-          <button id="btn-copy-log" type="button">Copiar Log</button>
-          <button id="btn-close-log" type="button">Fechar</button>
-        </div>
-      </div>
-      <pre id="log-body"></pre>
-    </section>
   </main>
 
   <script>
@@ -287,9 +277,9 @@
       try {
         const res = await fetch('/api/v1/dispatches?' + params.toString());
         const items = await res.json();
+        lastItems = items;
         renderTable(items);
         document.getElementById('last-sync').textContent = 'Atualizado às ' + new Date().toLocaleTimeString('pt-BR');
-        if (selectedId) loadLog(selectedId, true);
       } catch (err) {
         document.getElementById('last-sync').textContent = 'Erro ao sincronizar: ' + err.message;
       }
@@ -307,32 +297,66 @@
         tbody.innerHTML = '<tr><td colspan="8" class="empty">Nenhum dispatch registrado para os filtros atuais.</td></tr>';
         return;
       }
-      tbody.innerHTML = items.map(item => `
-        <tr>
-          <td><strong>${esc(item.app)}</strong></td>
-          <td><span class="badge kind-${esc(item.kind || 'cd')}">${esc(item.kind || 'cd')}</span></td>
-          <td class="mono">${esc(item.version)}</td>
-          <td>${esc(item.channel)}</td>
-          <td><span class="badge st-${esc(item.status)}">${esc(item.status)}</span></td>
-          <td class="mono">${fmtDuration(item.duration_ms)}</td>
-          <td>${fmtTime(item.updated_at)}</td>
-          <td><button type="button" onclick="loadLog('${esc(item.id)}')">Ver Log</button></td>
-        </tr>
-      `).join('');
+      tbody.innerHTML = items.map(item => {
+        const isOpen = selectedId === item.id;
+        const logText = item.log_output || item.error_message || '(sem saída registrada)';
+        const cmdLine = item.command ? '$ ' + item.command : '';
+        const detailRow = isOpen ? `
+          <tr class="log-inline-row">
+            <td colspan="8">
+              <div class="log-inline-header">
+                <div>
+                  <strong>${esc(item.app)} @ ${esc(item.version)}</strong>
+                  <span class="mono" style="color:var(--muted);margin-left:0.6rem;">${esc(cmdLine)}</span>
+                </div>
+                <div style="display:flex;gap:0.5rem;">
+                  <button type="button" onclick="event.stopPropagation(); copyInlineLog('${esc(item.id)}')">Copiar Log</button>
+                  <button type="button" onclick="event.stopPropagation(); toggleLog('${esc(item.id)}')">Fechar</button>
+                </div>
+              </div>
+              <pre id="inline-log-${esc(item.id)}">${esc(logText)}</pre>
+            </td>
+          </tr>
+        ` : '';
+        return `
+          <tr class="disp-row ${isOpen ? 'expanded' : ''}" onclick="toggleLog('${esc(item.id)}')">
+            <td><strong>${esc(item.app)}</strong></td>
+            <td><span class="badge kind-${esc(item.kind || 'cd')}">${esc(item.kind || 'cd')}</span></td>
+            <td class="mono ver-cell" title="${esc(item.version)}">${esc(item.version)}</td>
+            <td>${esc(item.channel)}</td>
+            <td><span class="badge st-${esc(item.status)}">${esc(item.status)}</span></td>
+            <td class="mono">${fmtDuration(item.duration_ms)}</td>
+            <td>${fmtTime(item.updated_at)}</td>
+            <td><button type="button" onclick="event.stopPropagation(); toggleLog('${esc(item.id)}')">${isOpen ? 'Ocultar' : 'Ver Log'}</button></td>
+          </tr>
+          ${detailRow}
+        `;
+      }).join('');
     }
 
-    async function loadLog(id, silent = false) {
+    let lastItems = [];
+
+    async function toggleLog(id) {
+      if (selectedId === id) {
+        selectedId = null;
+        renderTable(lastItems);
+        return;
+      }
       selectedId = id;
-      const res = await fetch('/api/v1/dispatches/' + encodeURIComponent(id));
-      if (!res.ok) return;
-      const d = await res.json();
-      document.getElementById('log-title').textContent = `${d.app} @ ${d.version} [${d.kind || 'cd'} • ${d.status}]`;
-      document.getElementById('log-cmd').textContent = d.command ? '$ ' + d.command : '';
-      const out = d.log_output || d.error_message || '(sem saída registrada)';
-      document.getElementById('log-body').textContent = out;
-      const panel = document.getElementById('log-panel');
-      panel.classList.add('open');
-      if (!silent) panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      renderTable(lastItems);
+      try {
+        const res = await fetch('/api/v1/dispatches/' + encodeURIComponent(id));
+        if (res.ok) {
+          const d = await res.json();
+          const pre = document.getElementById('inline-log-' + id);
+          if (pre) pre.textContent = d.log_output || d.error_message || '(sem saída registrada)';
+        }
+      } catch (_) {}
+    }
+
+    function copyInlineLog(id) {
+      const pre = document.getElementById('inline-log-' + id);
+      if (pre) navigator.clipboard.writeText(pre.textContent || '');
     }
 
     async function loadCatalog() {
@@ -395,13 +419,6 @@
     document.getElementById('filter-app').addEventListener('input', refreshActive);
     document.getElementById('filter-status').addEventListener('change', loadDispatches);
     document.getElementById('btn-refresh').addEventListener('click', refreshActive);
-    document.getElementById('btn-close-log').addEventListener('click', () => {
-      selectedId = null;
-      document.getElementById('log-panel').classList.remove('open');
-    });
-    document.getElementById('btn-copy-log').addEventListener('click', () => {
-      navigator.clipboard.writeText(document.getElementById('log-body').textContent || '');
-    });
 
     loadCatalog();
     loadDispatches();

@@ -473,6 +473,13 @@ pub async fn post_forgejo_webhook(
             .unwrap_or("unknown")
             .to_string();
         let version = pkg["version"].as_str().unwrap_or("0.1.0").to_string();
+        if version.starts_with("sha256:") {
+            eprintln!(
+                "★ [WEBHOOK/FORGEJO] ignorando digest interno de container '{}' @ '{}'",
+                app, version
+            );
+            return StatusCode::ACCEPTED;
+        }
         let channel = if version.contains("dev") || version.contains("nightly") {
             "nightly".to_string()
         } else {
