@@ -42,27 +42,20 @@ platforms = ["x86_64-linux"]
 #[test]
 fn test_resolve_kn_dispatch_arguments_with_delivery_toml() {
     let ws = tempdir().unwrap();
-    let repo = ws.path().join("travesti");
-    fs::create_dir_all(repo.join(".git")).unwrap();
-    fs::create_dir_all(repo.join(".gost")).unwrap();
-    fs::write(repo.join(".gost/delivery.toml"), "[sites]\n").unwrap();
-
     let args = gossnab::catalog::build_kn_dispatch_args(ws.path(), "travesti", "1.0.0", "stable");
 
     assert_eq!(args[0], "delivery");
-    assert_eq!(args[1], repo.to_string_lossy());
-    assert_eq!(args[2], "--channel");
-    assert_eq!(args[3], "stable");
-    assert_eq!(args[4], "--version");
-    assert_eq!(args[5], "1.0.0");
+    assert_eq!(args[1], "--app");
+    assert_eq!(args[2], "travesti");
+    assert_eq!(args[3], "--channel");
+    assert_eq!(args[4], "stable");
+    assert_eq!(args[5], "--version");
+    assert_eq!(args[6], "1.0.0");
 }
 
 #[test]
 fn test_mutation_kn_dispatch_fallback_without_delivery_toml() {
     let ws = tempdir().unwrap();
-    let repo = ws.path().join("legado-sem-delivery");
-    fs::create_dir_all(repo.join(".git")).unwrap();
-
     let args = gossnab::catalog::build_kn_dispatch_args(
         ws.path(),
         "legado-sem-delivery",
@@ -70,11 +63,13 @@ fn test_mutation_kn_dispatch_fallback_without_delivery_toml() {
         "nightly",
     );
 
-    assert_eq!(args[0], "dispatch");
-    assert_eq!(args[1], "legado-sem-delivery");
-    assert_eq!(args[2], "2.0.0");
+    assert_eq!(args[0], "delivery");
+    assert_eq!(args[1], "--app");
+    assert_eq!(args[2], "legado-sem-delivery");
     assert_eq!(args[3], "--channel");
     assert_eq!(args[4], "nightly");
+    assert_eq!(args[5], "--version");
+    assert_eq!(args[6], "2.0.0");
 }
 
 #[test]

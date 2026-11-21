@@ -585,7 +585,7 @@ pub async fn post_forgejo_webhook(
                 }
                 Err(e) => {
                     let duration_ms = started.elapsed().as_millis() as i64;
-                    let err = sanitize_log_output(&format!("Falha ao invocar kn dispatch: {}", e));
+                    let err = sanitize_log_output(&format!("Falha ao invocar kn delivery: {}", e));
                     if let Some(ref db) = db_task {
                         let _ = db.update_dispatch_result(
                             &id_task,

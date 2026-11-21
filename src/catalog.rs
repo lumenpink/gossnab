@@ -169,37 +169,24 @@ fn extract_delivery_targets(path: &Path) -> Vec<String> {
     targets
 }
 
-/// Resolve os argumentos de despacho para o Kombinat (`kn`).
-/// Se o repositório contiver `.gost/delivery.toml`, delega via `kn delivery`.
-/// Caso contrário, realiza fallback para o tradicional `kn dispatch`.
+/// Resolve os argumentos canônicos de entrega para o Kombinat (`kn`).
+/// Sempre delega para `kn delivery --app <app> --channel <ch> --version <ver>`,
+/// buscando `.gost/delivery.toml` e artefatos diretamente via Gambi API (sem mount local de `src`).
 pub fn build_kn_dispatch_args(
-    workspace_dir: &Path,
+    _workspace_dir: &Path,
     app: &str,
     version: &str,
     channel: &str,
 ) -> Vec<String> {
-    let repo_dir = workspace_dir.join(app);
-    let has_delivery =
-        repo_dir.join(".gost/delivery.toml").exists() || repo_dir.join("delivery.toml").exists();
-
-    if has_delivery {
-        vec![
-            "delivery".to_string(),
-            repo_dir.to_string_lossy().to_string(),
-            "--channel".to_string(),
-            channel.to_string(),
-            "--version".to_string(),
-            version.to_string(),
-        ]
-    } else {
-        vec![
-            "dispatch".to_string(),
-            app.to_string(),
-            version.to_string(),
-            "--channel".to_string(),
-            channel.to_string(),
-        ]
-    }
+    vec![
+        "delivery".to_string(),
+        "--app".to_string(),
+        app.to_string(),
+        "--channel".to_string(),
+        channel.to_string(),
+        "--version".to_string(),
+        version.to_string(),
+    ]
 }
 
 pub fn filter_local_repos(
