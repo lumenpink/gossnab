@@ -67,6 +67,71 @@ paths:
       responses:
         '200':
           description: Ingestão de repositórios no catálogo concluída
+  /api/v1/dispatches:
+    get:
+      tags:
+      - crate
+      operationId: get_dispatches
+      parameters:
+      - name: app
+        in: query
+        description: Filtro parcial pelo nome do app
+        required: false
+        schema:
+          type: string
+          nullable: true
+      - name: status
+        in: query
+        description: Filtro por status (pending, running, success, failed)
+        required: false
+        schema:
+          type: string
+          nullable: true
+      - name: kind
+        in: query
+        description: Filtro por tipo (cd ou bump)
+        required: false
+        schema:
+          type: string
+          nullable: true
+      - name: limit
+        in: query
+        description: Limite de registros retornados (padrao 50)
+        required: false
+        schema:
+          type: integer
+          nullable: true
+          minimum: 0
+      responses:
+        '200':
+          description: Historico de execucoes do Kombinat (CD e bumps)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DispatchRecord'
+  /api/v1/dispatches/{id}:
+    get:
+      tags:
+      - crate
+      operationId: get_dispatch_detail
+      parameters:
+      - name: id
+        in: path
+        description: Identificador do dispatch
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Detalhes e log sanitizado do dispatch
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DispatchRecord'
+        '404':
+          description: Dispatch nao encontrado
   /api/v1/events/deployment:
     post:
       tags:
@@ -335,6 +400,47 @@ components:
           type: string
           example: 1.4.0
       additionalProperties: false
+    DispatchRecord:
+      type: object
+      required:
+      - id
+      - app
+      - version
+      - channel
+      - status
+      - created_at
+      - updated_at
+      properties:
+        app:
+          type: string
+        channel:
+          type: string
+        command:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+        duration_ms:
+          type: integer
+          format: int64
+          nullable: true
+        error_message:
+          type: string
+          nullable: true
+        id:
+          type: string
+        kind:
+          type: string
+        log_output:
+          type: string
+          nullable: true
+        status:
+          type: string
+        updated_at:
+          type: string
+        version:
+          type: string
+      additionalProperties: false
     PipelineRun:
       type: object
       required:
@@ -554,3 +660,4 @@ components:
 tags:
 - name: Gossnab
   description: Fonte Única da Verdade de Releases, Artefatos e Fila Integrada
+
