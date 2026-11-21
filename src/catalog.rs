@@ -303,6 +303,84 @@ pub fn cmd_catalog_list(server_override: Option<&str>, local_only: bool) -> Resu
     Ok(())
 }
 
+/// Detecta a licença real de um repositório a partir dos manifestos e do arquivo LICENSE.
+pub fn detect_repo_license(repo_dir: &Path) -> String {
+    // 1. Cargo.toml (license = "...")
+    if let Ok(cargo) = fs::read_to_string(repo_dir.join("Cargo.toml")) {
+        for line in cargo.lines() {
+            let trimmed = line.trim();
+            if let Some(rest) = trimmed.strip_prefix("license") {
+                if let Some(val) = rest.trim_start().strip_prefix('=') {
+                    let cleaned = val.trim().trim_matches('"').trim_matches('\'').trim();
+                    if !cleaned.is_empty() && !cleaned.contains('{') {
+                        return cleaned.to_string();
+                    }
+                }
+            }
+        }
+    }
+
+    // 2. package.json / composer.json ("license": "...")
+    for manifest in ["package.json", "composer.json"] {
+        if let Ok(raw) = fs::read_to_string(repo_dir.join(manifest)) {
+            if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
+                if let Some(lic) = val.get("license").and_then(|v| v.as_str()) {
+                    let cleaned = lic.trim();
+                    if !cleaned.is_empty() {
+                        return cleaned.to_string();
+                    }
+                }
+            }
+        }
+    }
+
+    // 3. Arquivo LICENSE / LICENSE.md / LICENSE.txt
+    for fname in ["LICENSE", "LICENSE.md", "LICENSE.txt", "COPYING"] {
+        if let Ok(raw) = fs::read_to_string(repo_dir.join(fname)) {
+            let up = raw.to_ascii_uppercase();
+            if up.contains("APACHE LICENSE") {
+                return "Apache-2.0".to_string();
+            }
+            if up.contains("GNU AFFERO GENERAL PUBLIC LICENSE") {
+                return "AGPL-3.0".to_string();
+            }
+            if up.contains("GNU LESSER GENERAL PUBLIC LICENSE") {
+                return "LGPL-3.0".to_string();
+            }
+            if up.contains("GNU GENERAL PUBLIC LICENSE") {
+                if up.contains("VERSION 2") && !up.contains("VERSION 3") {
+                    return "GPL-2.0".to_string();
+                }
+                return "GPL-3.0".to_string();
+            }
+            if up.contains("MIT LICENSE")
+                || up.contains("PERMISSION IS HEREBY GRANTED, FREE OF CHARGE")
+            {
+                return "MIT".to_string();
+            }
+            if up.contains("MOZILLA PUBLIC LICENSE") {
+                return "MPL-2.0".to_string();
+            }
+            if up.contains("BSD 3-CLAUSE") || up.contains("NEITHER THE NAME OF THE") {
+                return "BSD-3-Clause".to_string();
+            }
+            if up.contains("BSD 2-CLAUSE") {
+                return "BSD-2-Clause".to_string();
+            }
+            if up.contains("TODOS OS DIREITOS RESERVADOS")
+                || up.contains("ALL RIGHTS RESERVED")
+                || up.contains("PROPRIET")
+                || up.contains("CÓDIGO FECHADO")
+                || up.contains("CODIGO FECHADO")
+            {
+                return "Proprietary".to_string();
+            }
+        }
+    }
+
+    "Unknown".to_string()
+}
+
 pub fn cmd_catalog_scan(
     scan_dir: Option<&Path>,
     server_override: Option<&str>,
@@ -337,6 +415,11 @@ pub fn cmd_catalog_scan(
     for entry in found {
         if let Some(ref remote) = entry.remote_url {
             if let Ok(urn) = crate::forges::parse_repo_urn(remote) {
+                let detected_license = entry
+                    .path
+                    .as_deref()
+                    .map(|p| detect_repo_license(Path::new(p)))
+                    .unwrap_or_else(|| "Unknown".to_string());
                 repos_to_ingest.push(crate::models::RepoEntry {
                     name: urn.repo.clone(),
                     forge: urn.forge.clone(),
@@ -344,7 +427,7 @@ pub fn cmd_catalog_scan(
                     aliases: vec![urn.canonical()],
                     description: entry.description.unwrap_or_default(),
                     topics: vec![],
-                    license: "GPL-3.0".to_string(),
+                    license: detected_license,
                     website: "".to_string(),
                     is_upstream: urn.forge == "gambi",
                     is_mirror: urn.forge != "gambi",

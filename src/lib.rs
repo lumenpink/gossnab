@@ -418,6 +418,26 @@ pub async fn post_forgejo_webhook(
     State(state): State<Arc<AppState>>,
     Json(payload): Json<serde_json::Value>,
 ) -> StatusCode {
+    let repo_name = payload["repository"]["full_name"]
+        .as_str()
+        .or_else(|| payload["package"]["name"].as_str())
+        .unwrap_or("unknown");
+    let event_kind = if payload.get("package").is_some() {
+        "package"
+    } else if payload.get("workflow_job").is_some() {
+        "workflow_job"
+    } else if payload.get("release").is_some() {
+        "release"
+    } else if payload.get("commits").is_some() {
+        "push"
+    } else {
+        "other"
+    };
+    eprintln!(
+        "★ [WEBHOOK/FORGEJO] recebido evento='{}' alvo='{}'",
+        event_kind, repo_name
+    );
+
     if let Some(job) = payload.get("workflow_job") {
         let app = payload["repository"]["name"]
             .as_str()

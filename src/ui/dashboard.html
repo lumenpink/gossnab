@@ -189,9 +189,10 @@
         <button class="active" data-kind="">Todos</button>
         <button data-kind="cd">CD Dispatches</button>
         <button data-kind="bump">Bumps &amp; Cascata</button>
+        <button data-kind="catalog">Catálogo (<span id="cat-count">0</span>)</button>
       </div>
       <div class="filters">
-        <input id="filter-app" type="search" placeholder="Filtrar por app...">
+        <input id="filter-app" type="search" placeholder="Filtrar por app / repo...">
         <select id="filter-status">
           <option value="">Todos os status</option>
           <option value="running">running</option>
@@ -202,7 +203,7 @@
       </div>
     </section>
 
-    <section class="table-wrap">
+    <section id="dispatches-section" class="table-wrap">
       <table>
         <thead>
           <tr>
@@ -218,6 +219,23 @@
         </thead>
         <tbody id="rows">
           <tr><td colspan="8" class="empty">Carregando dispatches do Kombinat...</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="catalog-section" class="table-wrap" style="display:none;">
+      <table>
+        <thead>
+          <tr>
+            <th>Repositório</th>
+            <th>Forge</th>
+            <th>Licença</th>
+            <th>Descrição</th>
+            <th>URL Canônica</th>
+          </tr>
+        </thead>
+        <tbody id="catalog-rows">
+          <tr><td colspan="5" class="empty">Carregando catálogo de repositórios...</td></tr>
         </tbody>
       </table>
     </section>
@@ -317,17 +335,66 @@
       if (!silent) panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
 
+    async function loadCatalog() {
+      const q = document.getElementById('filter-app').value.trim().toLowerCase();
+      try {
+        const res = await fetch('/api/v1/catalog');
+        const data = await res.json();
+        const repos = (data.repos || []).filter(r =>
+          !q ||
+          (r.slug || '').toLowerCase().includes(q) ||
+          (r.license || '').toLowerCase().includes(q) ||
+          (r.description || '').toLowerCase().includes(q)
+        );
+        document.getElementById('cat-count').textContent = (data.repos || []).length;
+        const tbody = document.getElementById('catalog-rows');
+        if (!repos.length) {
+          tbody.innerHTML = '<tr><td colspan="5" class="empty">Nenhum repositório encontrado no catálogo.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = repos.map(r => {
+          const url = r.canonical_url || '';
+          const link = url.startsWith('http')
+            ? `<a href="${esc(url)}" target="_blank" style="color:var(--info);text-decoration:none;">${esc(url)}</a>`
+            : `<span class="mono" style="color:var(--muted)">${esc(url || '-')}</span>`;
+          return `
+            <tr>
+              <td><strong>${esc(r.slug)}</strong></td>
+              <td><span class="badge kind-cd">${esc(r.forge)}</span></td>
+              <td><span class="badge ${r.license === 'Proprietary' ? 'st-failed' : 'st-success'}">${esc(r.license || 'Unknown')}</span></td>
+              <td style="white-space:normal;max-width:420px;color:var(--muted);">${esc(r.description || '-')}</td>
+              <td>${link}</td>
+            </tr>
+          `;
+        }).join('');
+      } catch (err) {
+        document.getElementById('last-sync').textContent = 'Erro ao carregar catálogo: ' + err.message;
+      }
+    }
+
+    function refreshActive() {
+      const isCatalog = currentKind === 'catalog';
+      document.getElementById('dispatches-section').style.display = isCatalog ? 'none' : '';
+      document.getElementById('catalog-section').style.display = isCatalog ? '' : 'none';
+      document.getElementById('filter-status').style.display = isCatalog ? 'none' : '';
+      if (isCatalog) {
+        loadCatalog();
+      } else {
+        loadDispatches();
+      }
+    }
+
     document.querySelectorAll('.tabs button').forEach(btn => {
       btn.addEventListener('click', () => {
         document.querySelectorAll('.tabs button').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         currentKind = btn.dataset.kind;
-        loadDispatches();
+        refreshActive();
       });
     });
-    document.getElementById('filter-app').addEventListener('input', loadDispatches);
+    document.getElementById('filter-app').addEventListener('input', refreshActive);
     document.getElementById('filter-status').addEventListener('change', loadDispatches);
-    document.getElementById('btn-refresh').addEventListener('click', loadDispatches);
+    document.getElementById('btn-refresh').addEventListener('click', refreshActive);
     document.getElementById('btn-close-log').addEventListener('click', () => {
       selectedId = null;
       document.getElementById('log-panel').classList.remove('open');
@@ -336,8 +403,9 @@
       navigator.clipboard.writeText(document.getElementById('log-body').textContent || '');
     });
 
+    loadCatalog();
     loadDispatches();
-    setInterval(loadDispatches, 5000);
+    setInterval(refreshActive, 5000);
   </script>
 </body>
 </html>

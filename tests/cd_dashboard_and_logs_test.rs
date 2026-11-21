@@ -72,6 +72,7 @@ async fn test_cd_dashboard_html_and_dispatches_api() {
     let html_bytes = res.into_body().collect().await.unwrap().to_bytes();
     let html = String::from_utf8_lossy(&html_bytes);
     assert!(html.contains("Gossnab") && html.contains("Kombinat"));
+    assert!(html.contains("Catálogo") && html.contains("/api/v1/catalog"));
 
     // 2. GET /api/v1/dispatches?kind=bump deve filtrar apenas bumps
     let res = app
@@ -109,4 +110,48 @@ async fn test_cd_dashboard_html_and_dispatches_api() {
         Some("★ [KOMBINAT] Deploy concluido em obizero")
     );
     assert_eq!(detail.duration_ms, Some(1420));
+}
+
+#[test]
+fn test_detect_repo_license_variants() {
+    let dir = tempfile::tempdir().unwrap();
+
+    // Proprietary LICENSE (Portuguese copyright)
+    let prop_dir = dir.path().join("almoneda");
+    std::fs::create_dir_all(&prop_dir).unwrap();
+    std::fs::write(
+        prop_dir.join("LICENSE"),
+        "Copyright (c) 2026 Lumen. Todos os direitos reservados.\nCódigo fechado e proprietário.",
+    )
+    .unwrap();
+    assert_eq!(
+        gossnab::catalog::detect_repo_license(&prop_dir),
+        "Proprietary"
+    );
+
+    // Apache-2.0 LICENSE
+    let apache_dir = dir.path().join("apache-app");
+    std::fs::create_dir_all(&apache_dir).unwrap();
+    std::fs::write(
+        apache_dir.join("LICENSE"),
+        "Apache License\nVersion 2.0, January 2004",
+    )
+    .unwrap();
+    assert_eq!(
+        gossnab::catalog::detect_repo_license(&apache_dir),
+        "Apache-2.0"
+    );
+
+    // Cargo.toml license takes precedence
+    let cargo_dir = dir.path().join("rust-app");
+    std::fs::create_dir_all(&cargo_dir).unwrap();
+    std::fs::write(
+        cargo_dir.join("Cargo.toml"),
+        "[package]\nname = \"x\"\nlicense = \"Apache-2.0 OR MIT\"\n",
+    )
+    .unwrap();
+    assert_eq!(
+        gossnab::catalog::detect_repo_license(&cargo_dir),
+        "Apache-2.0 OR MIT"
+    );
 }
