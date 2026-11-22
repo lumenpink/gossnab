@@ -239,4 +239,5 @@ pub struct AppState {
     pub deployments: std::sync::RwLock<Vec<DeploymentEvent>>,
     pub catalog_repos: std::sync::RwLock<HashMap<String, RepoEntry>>,
     pub repo_hooks: std::sync::RwLock<HashMap<String, Vec<RepoHookRegistration>>>,
+    pub recent_dispatches: std::sync::RwLock<HashMap<String, std::time::Instant>>,
 }

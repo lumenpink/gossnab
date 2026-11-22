@@ -578,6 +578,17 @@ pub async fn post_forgejo_webhook(
     }
 
     if let Some(pkg) = payload.get("package") {
+        let action = payload["action"].as_str().unwrap_or("");
+        // Forgejo dispara 'created' e 'published' em sucessão.
+        // Se a ação for 'created', ignoramos para aguardar 'published' com os artefatos prontos.
+        if action == "created" {
+            eprintln!(
+                "★ [WEBHOOK/FORGEJO] ignorando ação 'created' para aguardar 'published' do pacote '{}'",
+                repo_name
+            );
+            return StatusCode::ACCEPTED;
+        }
+
         let app = pkg["name"]
             .as_str()
             .or_else(|| payload["repository"]["name"].as_str())
@@ -588,6 +599,24 @@ pub async fn post_forgejo_webhook(
             .as_str()
             .or_else(|| pkg["package_type"].as_str())
             .unwrap_or("generic");
+
+        // Deduplicação de eventos recentes (janela de 15s)
+        let dedup_key = format!("{}:{}:{}", app, version, pkg_type);
+        {
+            let mut recent = state.recent_dispatches.write().unwrap();
+            let now = std::time::Instant::now();
+            recent.retain(|_, time| now.duration_since(*time) < std::time::Duration::from_secs(60));
+            if let Some(last_time) = recent.get(&dedup_key) {
+                if now.duration_since(*last_time) < std::time::Duration::from_secs(15) {
+                    eprintln!(
+                        "★ [WEBHOOK/FORGEJO] deduplicando disparo repetido recente para '{}' ({})",
+                        app, version
+                    );
+                    return StatusCode::ACCEPTED;
+                }
+            }
+            recent.insert(dedup_key, now);
+        }
 
         // Ignora camadas intermediárias do Kaniko, imagens internas de CI e digests
         if version.starts_with("sha256:")

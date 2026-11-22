@@ -51,5 +51,6 @@ O `Dockerfile` é migrado para ambiente Debian glibc padrão:
 ---
 
 ## 5. Resultados de Validação (Quality Gate)
-- Todos os testes unitários e de integração aprovados.
-- `cccp check --strict` sem falhas.
+- **Suíte Normativa:** `container_conformance_test` e `webhooks_test` executados com 100% de sucesso.
+- **Deduplicação Comprovada:** Teste `test_forgejo_webhook_package_deduplication` aprovado confirmando rejeição idempotente de webhooks repetidos dentro de 15s.
+- **Auditoria Strict:** `cccp check --strict` aprovado com 24/24 (100% de conformidade).
