@@ -598,31 +598,24 @@ pub async fn post_forgejo_webhook(
             "stable".to_string()
         };
 
-        // 1. Crates Cargo no registry Gambi -> bump em cascata (apenas versões taggeadas estáveis)
+        // 1. Crates Cargo no registry Gambi -> bump em cascata (aceita estáveis e -dev)
         if pkg_type.eq_ignore_ascii_case("cargo") {
-            if is_tagged_stable_version(&version) {
-                enqueue_and_spawn_kn(
-                    &state,
-                    &app,
-                    &version,
-                    "stable",
-                    "bump",
-                    vec![
-                        "cascade".to_string(),
-                        "--kind".to_string(),
-                        "cargo".to_string(),
-                        "--package".to_string(),
-                        app.clone(),
-                        "--version".to_string(),
-                        version.clone(),
-                    ],
-                );
-            } else {
-                eprintln!(
-                    "★ [WEBHOOK/FORGEJO] ignorando bump cargo dev/nightly '{}' @ '{}'",
-                    app, version
-                );
-            }
+            enqueue_and_spawn_kn(
+                &state,
+                &app,
+                &version,
+                &channel,
+                "bump",
+                vec![
+                    "cascade".to_string(),
+                    "--kind".to_string(),
+                    "cargo".to_string(),
+                    "--package".to_string(),
+                    app.clone(),
+                    "--version".to_string(),
+                    version.clone(),
+                ],
+            );
             return StatusCode::ACCEPTED;
         }
 
@@ -650,15 +643,13 @@ pub async fn post_forgejo_webhook(
             crate::catalog::build_kn_dispatch_args(&workspace_task, &app, &version, &channel);
         enqueue_and_spawn_kn(&state, &app, &version, &channel, "cd", kn_args);
 
-        // 3. Ferramentas base do gost-ci (cccp, lunokhod, gossnab) em versão taggeada estável -> rebuild gost-ci
-        if matches!(app.as_str(), "cccp" | "lunokhod" | "gossnab")
-            && is_tagged_stable_version(&version)
-        {
+        // 3. Ferramentas base do gost-ci (cccp, lunokhod, gossnab) -> rebuild gost-ci (estáveis e nightly/dev)
+        if matches!(app.as_str(), "cccp" | "lunokhod" | "gossnab") {
             enqueue_and_spawn_kn(
                 &state,
                 &app,
                 &version,
-                "stable",
+                &channel,
                 "bump",
                 vec![
                     "cascade".to_string(),
