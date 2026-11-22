@@ -12,6 +12,14 @@ fn test_dockerfile_and_compose_manifest_conformance() {
         "Dockerfile deve ser multi-stage"
     );
     assert!(
+        dockerfile.contains("debian:bookworm-slim"),
+        "Dockerfile deve utilizar debian:bookworm-slim na imagem de producao"
+    );
+    assert!(
+        dockerfile.contains("rust:slim-bookworm AS builder"),
+        "Dockerfile deve utilizar rust:slim-bookworm no estagio de builder"
+    );
+    assert!(
         dockerfile.contains("USER 1000:1000"),
         "Dockerfile deve exigir usuario 1000:1000 nao-root"
     );

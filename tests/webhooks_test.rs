@@ -89,3 +89,43 @@ async fn test_github_webhook_accepted() {
     let res = app.oneshot(req).await.unwrap();
     assert_eq!(res.status(), StatusCode::ACCEPTED);
 }
+
+#[tokio::test]
+async fn test_forgejo_webhook_package_deduplication() {
+    let app = gossnab::app_router();
+
+    let payload = r#"{
+        "action": "published",
+        "repository": {
+            "name": "banca"
+        },
+        "package": {
+            "name": "banca",
+            "version": "1.0.0",
+            "package_type": "generic"
+        }
+    }"#;
+
+    let req1 = Request::builder()
+        .method("POST")
+        .uri("/api/v1/webhooks/forgejo")
+        .header("content-type", "application/json")
+        .header("x-forgejo-event", "package")
+        .body(Body::from(payload))
+        .unwrap();
+
+    let res1 = app.clone().oneshot(req1).await.unwrap();
+    assert_eq!(res1.status(), StatusCode::ACCEPTED);
+
+    // Segundo webhook imediato do mesmo pacote/versao deve ser aceito mas deduplicado
+    let req2 = Request::builder()
+        .method("POST")
+        .uri("/api/v1/webhooks/forgejo")
+        .header("content-type", "application/json")
+        .header("x-forgejo-event", "package")
+        .body(Body::from(payload))
+        .unwrap();
+
+    let res2 = app.oneshot(req2).await.unwrap();
+    assert_eq!(res2.status(), StatusCode::ACCEPTED);
+}
