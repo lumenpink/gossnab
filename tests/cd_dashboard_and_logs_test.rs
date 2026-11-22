@@ -191,3 +191,92 @@ async fn test_forgejo_webhook_ignores_container_sha256_digests() {
         "Digest sha256:* de container nao deve gerar dispatch de CD"
     );
 }
+
+#[tokio::test]
+async fn test_forgejo_webhook_routes_tagged_bumps_and_ignores_dev_bumps() {
+    let tmp = NamedTempFile::new().unwrap();
+    let db = Arc::new(Database::open(tmp.path()).unwrap());
+    let state = Arc::new(AppState {
+        db: Some(db.clone()),
+        ..Default::default()
+    });
+    let app = gossnab::app_router_with_state(state);
+
+    // 1. Cargo -dev deve ser ignorado (nada de bump em dev)
+    let dev_cargo = serde_json::json!({
+        "action": "created",
+        "package": {
+            "name": "urupema",
+            "version": "0.1.3-dev.10",
+            "package_type": "cargo"
+        }
+    });
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/webhooks/forgejo")
+                .header("content-type", "application/json")
+                .body(Body::from(dev_cargo.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::ACCEPTED);
+    assert!(db
+        .list_dispatches(None, None, Some("bump"), 10)
+        .unwrap()
+        .is_empty());
+
+    // 2. Cargo taggeado estável -> deve enfileirar bump com `kn cascade --kind cargo`
+    let stable_cargo = serde_json::json!({
+        "action": "created",
+        "package": {
+            "name": "urupema",
+            "version": "0.1.3",
+            "package_type": "cargo"
+        }
+    });
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/webhooks/forgejo")
+                .header("content-type", "application/json")
+                .body(Body::from(stable_cargo.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::ACCEPTED);
+
+    // 3. Release estável de perfil GOST -> deve enfileirar bump com `kn cascade --kind gost`
+    let gost_rel = serde_json::json!({
+        "action": "published",
+        "repository": { "name": "gost-profile-kollontai" },
+        "release": { "tag_name": "v2.2.0", "prerelease": false }
+    });
+    let res = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/webhooks/forgejo")
+                .header("content-type", "application/json")
+                .body(Body::from(gost_rel.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::ACCEPTED);
+
+    let bumps = db.list_dispatches(None, None, Some("bump"), 10).unwrap();
+    assert_eq!(bumps.len(), 2);
+    assert!(bumps.iter().any(|b| b.app == "urupema"
+        && b.command.as_deref()
+            == Some("kn cascade --kind cargo --package urupema --version 0.1.3")));
+    assert!(bumps.iter().any(|b| b.app == "gost-profile-kollontai"
+        && b.command.as_deref()
+            == Some("kn cascade --kind gost --package gost-profile-kollontai --version v2.2.0")));
+}

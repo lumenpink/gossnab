@@ -406,6 +406,117 @@ pub async fn get_repo_health(
     })
 }
 
+/// Retorna `true` apenas para versões SemVer estáveis/taggeadas (`X.Y.Z` ou `vX.Y.Z`).
+/// Rejeita `-dev`, `nightly`, `-alpha`, `-beta`, `-rc` e build metadata (`+...`).
+pub fn is_tagged_stable_version(version: &str) -> bool {
+    let trimmed = version.trim();
+    let clean = trimmed.strip_prefix('v').unwrap_or(trimmed);
+    if clean.is_empty() || clean.contains('-') || clean.contains('+') {
+        return false;
+    }
+    let parts: Vec<&str> = clean.split('.').collect();
+    parts.len() == 3
+        && parts
+            .iter()
+            .all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()))
+}
+
+fn enqueue_and_spawn_kn(
+    state: &Arc<AppState>,
+    app: &str,
+    version: &str,
+    channel: &str,
+    kind: &str,
+    kn_args: Vec<String>,
+) {
+    let now = chrono::Utc::now().to_rfc3339();
+    let dispatch_id = format!("disp-{}", uuid::Uuid::new_v4());
+    let command_str = format!("kn {}", kn_args.join(" "));
+
+    let record = DispatchRecord {
+        id: dispatch_id.clone(),
+        app: app.to_string(),
+        version: version.to_string(),
+        channel: channel.to_string(),
+        kind: kind.to_string(),
+        command: Some(command_str),
+        status: "pending".to_string(),
+        error_message: None,
+        log_output: None,
+        duration_ms: None,
+        created_at: now.clone(),
+        updated_at: now,
+    };
+
+    if let Some(ref db) = state.db {
+        let _ = db.insert_dispatch(&record);
+    }
+
+    let id_task = dispatch_id;
+    let db_task = state.db.clone();
+
+    tokio::spawn(async move {
+        if let Some(ref db) = db_task {
+            let _ = db.update_dispatch_status(&id_task, "running", None);
+        }
+        let started = std::time::Instant::now();
+        let mut cmd = tokio::process::Command::new("kn");
+        cmd.args(&kn_args);
+
+        match cmd.output().await {
+            Ok(out) => {
+                let duration_ms = started.elapsed().as_millis() as i64;
+                let stdout = String::from_utf8_lossy(&out.stdout);
+                let stderr = String::from_utf8_lossy(&out.stderr);
+                let combined = if stderr.trim().is_empty() {
+                    stdout.to_string()
+                } else if stdout.trim().is_empty() {
+                    stderr.to_string()
+                } else {
+                    format!("{}\n--- stderr ---\n{}", stdout, stderr)
+                };
+                let clean_log = sanitize_log_output(&combined);
+
+                if out.status.success() {
+                    if let Some(ref db) = db_task {
+                        let _ = db.update_dispatch_result(
+                            &id_task,
+                            "success",
+                            None,
+                            Some(&clean_log),
+                            Some(duration_ms),
+                        );
+                    }
+                } else {
+                    let clean_err = sanitize_log_output(&stderr);
+                    if let Some(ref db) = db_task {
+                        let _ = db.update_dispatch_result(
+                            &id_task,
+                            "failed",
+                            Some(&clean_err),
+                            Some(&clean_log),
+                            Some(duration_ms),
+                        );
+                    }
+                }
+            }
+            Err(e) => {
+                let duration_ms = started.elapsed().as_millis() as i64;
+                let err = sanitize_log_output(&format!("Falha ao invocar kn: {}", e));
+                if let Some(ref db) = db_task {
+                    let _ = db.update_dispatch_result(
+                        &id_task,
+                        "failed",
+                        Some(&err),
+                        Some(&err),
+                        Some(duration_ms),
+                    );
+                }
+            }
+        }
+    });
+}
+
 #[utoipa::path(
     post,
     path = "/api/v1/webhooks/forgejo",
@@ -473,6 +584,7 @@ pub async fn post_forgejo_webhook(
             .unwrap_or("unknown")
             .to_string();
         let version = pkg["version"].as_str().unwrap_or("0.1.0").to_string();
+        let pkg_type = pkg["package_type"].as_str().unwrap_or("generic");
         if version.starts_with("sha256:") {
             eprintln!(
                 "★ [WEBHOOK/FORGEJO] ignorando digest interno de container '{}' @ '{}'",
@@ -486,38 +598,35 @@ pub async fn post_forgejo_webhook(
             "stable".to_string()
         };
 
-        let now = chrono::Utc::now().to_rfc3339();
-        let dispatch_id = format!("disp-{}", uuid::Uuid::new_v4());
-        let workspace_task = crate::config::resolve_workspace_root()
-            .unwrap_or_else(|_| std::path::PathBuf::from("."));
-        let kn_args =
-            crate::catalog::build_kn_dispatch_args(&workspace_task, &app, &version, &channel);
-        let kind = if kn_args.iter().any(|a| a == "cascade" || a == "bump") {
-            "bump".to_string()
-        } else {
-            "cd".to_string()
-        };
-        let command_str = format!("kn {}", kn_args.join(" "));
-
-        let record = DispatchRecord {
-            id: dispatch_id.clone(),
-            app: app.clone(),
-            version: version.clone(),
-            channel: channel.clone(),
-            kind,
-            command: Some(command_str),
-            status: "pending".to_string(),
-            error_message: None,
-            log_output: None,
-            duration_ms: None,
-            created_at: now.clone(),
-            updated_at: now.clone(),
-        };
-
-        if let Some(ref db) = state.db {
-            let _ = db.insert_dispatch(&record);
+        // 1. Crates Cargo no registry Gambi -> bump em cascata (apenas versões taggeadas estáveis)
+        if pkg_type.eq_ignore_ascii_case("cargo") {
+            if is_tagged_stable_version(&version) {
+                enqueue_and_spawn_kn(
+                    &state,
+                    &app,
+                    &version,
+                    "stable",
+                    "bump",
+                    vec![
+                        "cascade".to_string(),
+                        "--kind".to_string(),
+                        "cargo".to_string(),
+                        "--package".to_string(),
+                        app.clone(),
+                        "--version".to_string(),
+                        version.clone(),
+                    ],
+                );
+            } else {
+                eprintln!(
+                    "★ [WEBHOOK/FORGEJO] ignorando bump cargo dev/nightly '{}' @ '{}'",
+                    app, version
+                );
+            }
+            return StatusCode::ACCEPTED;
         }
 
+        // 2. Pacote generic/container -> CD via `kn delivery`
         {
             let mut artifacts = state.staging_artifacts.write().unwrap();
             artifacts.push(StagingArtifact {
@@ -535,69 +644,63 @@ pub async fn post_forgejo_webhook(
             });
         }
 
-        let id_task = dispatch_id;
-        let db_task = state.db.clone();
+        let workspace_task = crate::config::resolve_workspace_root()
+            .unwrap_or_else(|_| std::path::PathBuf::from("."));
+        let kn_args =
+            crate::catalog::build_kn_dispatch_args(&workspace_task, &app, &version, &channel);
+        enqueue_and_spawn_kn(&state, &app, &version, &channel, "cd", kn_args);
 
-        tokio::spawn(async move {
-            if let Some(ref db) = db_task {
-                let _ = db.update_dispatch_status(&id_task, "running", None);
-            }
-            let started = std::time::Instant::now();
-            let mut cmd = tokio::process::Command::new("kn");
-            cmd.args(&kn_args);
+        // 3. Ferramentas base do gost-ci (cccp, lunokhod, gossnab) em versão taggeada estável -> rebuild gost-ci
+        if matches!(app.as_str(), "cccp" | "lunokhod" | "gossnab")
+            && is_tagged_stable_version(&version)
+        {
+            enqueue_and_spawn_kn(
+                &state,
+                &app,
+                &version,
+                "stable",
+                "bump",
+                vec![
+                    "cascade".to_string(),
+                    "--kind".to_string(),
+                    "ci-image".to_string(),
+                    "--package".to_string(),
+                    app.clone(),
+                    "--version".to_string(),
+                    version.clone(),
+                ],
+            );
+        }
+    }
 
-            match cmd.output().await {
-                Ok(out) => {
-                    let duration_ms = started.elapsed().as_millis() as i64;
-                    let stdout = String::from_utf8_lossy(&out.stdout);
-                    let stderr = String::from_utf8_lossy(&out.stderr);
-                    let combined = if stderr.trim().is_empty() {
-                        stdout.to_string()
-                    } else if stdout.trim().is_empty() {
-                        stderr.to_string()
-                    } else {
-                        format!("{}\n--- stderr ---\n{}", stdout, stderr)
-                    };
-                    let clean_log = sanitize_log_output(&combined);
-
-                    if out.status.success() {
-                        if let Some(ref db) = db_task {
-                            let _ = db.update_dispatch_result(
-                                &id_task,
-                                "success",
-                                None,
-                                Some(&clean_log),
-                                Some(duration_ms),
-                            );
-                        }
-                    } else {
-                        let clean_err = sanitize_log_output(&stderr);
-                        if let Some(ref db) = db_task {
-                            let _ = db.update_dispatch_result(
-                                &id_task,
-                                "failed",
-                                Some(&clean_err),
-                                Some(&clean_log),
-                                Some(duration_ms),
-                            );
-                        }
-                    }
-                }
-                Err(e) => {
-                    let duration_ms = started.elapsed().as_millis() as i64;
-                    let err = sanitize_log_output(&format!("Falha ao invocar kn delivery: {}", e));
-                    if let Some(ref db) = db_task {
-                        let _ = db.update_dispatch_result(
-                            &id_task,
-                            "failed",
-                            Some(&err),
-                            Some(&err),
-                            Some(duration_ms),
-                        );
-                    }
-                }
-            }
-        });
+    // 4. Releases taggeadas de GOST ou perfis (`gost`, `gost-profile-*`) -> bump GOSTVER + `cccp repo assemble`
+    if let Some(rel) = payload.get("release") {
+        let action = payload["action"].as_str().unwrap_or("");
+        let is_prerelease = rel["prerelease"].as_bool().unwrap_or(false);
+        let repo_name = payload["repository"]["name"].as_str().unwrap_or("");
+        let tag_name = rel["tag_name"].as_str().unwrap_or("");
+        if matches!(action, "published" | "released" | "created")
+            && !is_prerelease
+            && (repo_name == "gost" || repo_name.starts_with("gost-profile-"))
+            && is_tagged_stable_version(tag_name)
+        {
+            enqueue_and_spawn_kn(
+                &state,
+                repo_name,
+                tag_name,
+                "stable",
+                "bump",
+                vec![
+                    "cascade".to_string(),
+                    "--kind".to_string(),
+                    "gost".to_string(),
+                    "--package".to_string(),
+                    repo_name.to_string(),
+                    "--version".to_string(),
+                    tag_name.to_string(),
+                ],
+            );
+        }
     }
 
     StatusCode::ACCEPTED
