@@ -11,15 +11,19 @@ RUN cargo build --release
 
 FROM alpine:3.20
 
-RUN apk add --no-cache ca-certificates openssh-client curl git libgcc && \
+RUN apk add --no-cache ca-certificates openssh-client curl git libgcc openjdk17-jre-headless && \
     adduser -D -u 1000 -g 1000 appuser && \
-    mkdir -p /data && chown -R 1000:1000 /data
+    mkdir -p /data /usr/local/share/java && chown -R 1000:1000 /data
 
 WORKDIR /app
 COPY --from=builder /usr/local/cargo/bin/cargo /usr/local/bin/cargo
 COPY --from=builder /usr/local/rustup /usr/local/rustup
 COPY --from=builder /app/target/release/gossnab /usr/local/bin/gossnab
 COPY --from=builder /app/target/release/gossnabd /usr/local/bin/gossnabd
+
+COPY apksigner.jar /usr/local/share/java/apksigner.jar
+COPY apksigner-wrapper.sh /usr/local/bin/apksigner
+RUN chmod +x /usr/local/bin/apksigner
 
 ARG KN_CACHEBUST=1
 RUN curl -fsSL https://gambi.2lp.in/api/packages/lumen/generic/kombinat/nightly/kn -o /usr/local/bin/kn && \
