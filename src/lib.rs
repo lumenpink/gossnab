@@ -584,11 +584,21 @@ pub async fn post_forgejo_webhook(
             .unwrap_or("unknown")
             .to_string();
         let version = pkg["version"].as_str().unwrap_or("0.1.0").to_string();
-        let pkg_type = pkg["package_type"].as_str().unwrap_or("generic");
-        if version.starts_with("sha256:") {
+        let pkg_type = pkg["type"]
+            .as_str()
+            .or_else(|| pkg["package_type"].as_str())
+            .unwrap_or("generic");
+
+        // Ignora camadas intermediárias do Kaniko, imagens internas de CI e digests
+        if version.starts_with("sha256:")
+            || (version.len() == 64 && version.chars().all(|c| c.is_ascii_hexdigit()))
+            || app == "kaniko-cache"
+            || app.starts_with("gost-ci-")
+            || app.starts_with("mirror-")
+        {
             eprintln!(
-                "★ [WEBHOOK/FORGEJO] ignorando digest interno de container '{}' @ '{}'",
-                app, version
+                "★ [WEBHOOK/FORGEJO] ignorando artefato interno/esteira '{}' (tipo: '{}', versao: '{}')",
+                app, pkg_type, version
             );
             return StatusCode::ACCEPTED;
         }
