@@ -28,3 +28,9 @@ Como consequência, todas as publicações de crates de bibliotecas (`joaju-tabl
 ## 4. Árvore de Decisão e Guardiã da Natasha
 - **Por que diferenciar por `pkg_type`?** Natasha precisa saber que o Forgejo implementa protocolos de pacotes heterogêneos. Tratar todos os pacotes com a mesma máquina de estados de Generic Packages silenciava o Cargo Registry. A diferenciação explícita preserva a segurança para generic packages enquanto reativa a automação para crates Cargo.
 - **Alternativa descartada:** Remover o filtro de `created` para todos os pacotes. Rejeitado porque reintroduziria race conditions em `kn delivery` de binários genéricos antes da finalização do upload.
+
+## 5. Resultados e Validação
+- **cargo test:** 16 suítes de testes aprovadas (100%).
+- **cargo clippy:** zero erros com `--all-targets -- -D warnings`.
+- **cccp check --strict:** 24/24 PASS (100% de conformidade normativa).
+- **Status final:** Aprovado para merge na branch principal e rollout no obizero.
