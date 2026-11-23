@@ -193,6 +193,45 @@ async fn test_forgejo_webhook_ignores_container_sha256_digests() {
 }
 
 #[tokio::test]
+async fn test_forgejo_webhook_ignores_static_libraries() {
+    let tmp = NamedTempFile::new().unwrap();
+    let db = Arc::new(Database::open(tmp.path()).unwrap());
+    let state = Arc::new(AppState {
+        db: Some(db.clone()),
+        ..Default::default()
+    });
+    let app = gossnab::app_router_with_state(state);
+
+    let payload = serde_json::json!({
+        "action": "published",
+        "repository": { "name": "joaju" },
+        "package": {
+            "name": "joaju-static",
+            "version": "0.2.0-dev.249+20261123.e632233",
+            "package_type": "generic"
+        }
+    });
+
+    let res = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/webhooks/forgejo")
+                .header("content-type", "application/json")
+                .body(Body::from(payload.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::ACCEPTED);
+    let list = db.list_dispatches(None, None, None, 10).unwrap();
+    assert!(
+        list.is_empty(),
+        "Pacotes *-static (C-ABI internos) nao devem gerar dispatch de CD"
+    );
+}
+
+#[tokio::test]
 async fn test_forgejo_webhook_routes_tagged_bumps_and_ignores_dev_bumps() {
     let tmp = NamedTempFile::new().unwrap();
     let db = Arc::new(Database::open(tmp.path()).unwrap());
