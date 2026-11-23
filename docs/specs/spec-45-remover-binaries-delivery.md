@@ -20,5 +20,5 @@ O repositório Gossnab é exclusivamente um serviço de backend conteinerizado g
 - **Por que remover [binaries] em vez de criar um pacote vazio?** A Metanorma GOST v3 define o princípio de presença ativa: apenas as seções que representam frentes reais de distribuição devem constar no manifesto. Como o Gossnab não é distribuído na vitrine de downloads da Banca, manter `[binaries]` é uma dívida técnica e um acoplamento errôneo.
 
 ## 5. Resultados e Validação
-- cccp check: Pendente execução do Quality Gate.
-- cargo test: Pendente execução do Quality Gate.
+- cccp check: 24/24 PASS (100% de conformidade com Lilya 2.2.0).
+- testes: `tests/delivery_manifest_spec.rs` passou confirmando exclusao de [binaries] e presenca estrita de [services].
