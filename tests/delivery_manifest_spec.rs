@@ -8,8 +8,8 @@ fn test_gossnab_delivery_manifest_exists_and_declares_targets() {
 
     let content = fs::read_to_string(manifest_path).unwrap();
     assert!(
-        content.contains("[binaries]"),
-        ".gost/delivery.toml deve conter a seção [binaries]"
+        !content.contains("[binaries]"),
+        ".gost/delivery.toml nao deve conter a seção [binaries] para servicos puros"
     );
     assert!(
         content.contains("[services]"),
