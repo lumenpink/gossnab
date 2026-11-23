@@ -202,9 +202,9 @@ async fn test_forgejo_webhook_routes_tagged_bumps_and_ignores_dev_bumps() {
     });
     let app = gossnab::app_router_with_state(state);
 
-    // 1. Cargo -dev DEVE disparar bump (restrição de tag é só para GOST/perfis)
+    // 1. Cargo -dev DEVE disparar bump quando publicado (restrição de tag é só para GOST/perfis)
     let dev_cargo = serde_json::json!({
-        "action": "created",
+        "action": "published",
         "package": {
             "name": "urupema",
             "version": "0.1.3-dev.10",
