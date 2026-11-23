@@ -579,16 +579,6 @@ pub async fn post_forgejo_webhook(
 
     if let Some(pkg) = payload.get("package") {
         let action = payload["action"].as_str().unwrap_or("");
-        // Forgejo dispara 'created' e 'published' em sucessão.
-        // Se a ação for 'created', ignoramos para aguardar 'published' com os artefatos prontos.
-        if action == "created" {
-            eprintln!(
-                "★ [WEBHOOK/FORGEJO] ignorando ação 'created' para aguardar 'published' do pacote '{}'",
-                repo_name
-            );
-            return StatusCode::ACCEPTED;
-        }
-
         let app = pkg["name"]
             .as_str()
             .or_else(|| payload["repository"]["name"].as_str())
@@ -599,6 +589,17 @@ pub async fn post_forgejo_webhook(
             .as_str()
             .or_else(|| pkg["package_type"].as_str())
             .unwrap_or("generic");
+
+        // Forgejo dispara 'created' e 'published' em sucessão para pacotes genéricos/container.
+        // Para pacotes Cargo ('cargo publish'), o upload é atômico e a forja emite apenas 'created'.
+        let is_cargo = pkg_type.eq_ignore_ascii_case("cargo");
+        if action == "created" && !is_cargo {
+            eprintln!(
+                "★ [WEBHOOK/FORGEJO] ignorando ação 'created' para aguardar 'published' do pacote '{}' (tipo: '{}')",
+                repo_name, pkg_type
+            );
+            return StatusCode::ACCEPTED;
+        }
 
         // Deduplicação de eventos recentes (janela de 15s)
         let dedup_key = format!("{}:{}:{}", app, version, pkg_type);
