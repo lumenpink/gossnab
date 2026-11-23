@@ -312,3 +312,43 @@ async fn test_forgejo_webhook_routes_tagged_bumps_and_ignores_dev_bumps() {
         && b.command.as_deref()
             == Some("kn cascade --kind gost --package gost-profile-kollontai --version v2.2.0")));
 }
+
+#[tokio::test]
+async fn test_forgejo_webhook_accepts_cargo_package_created() {
+    let tmp = NamedTempFile::new().unwrap();
+    let db = Arc::new(Database::open(tmp.path()).unwrap());
+    let state = Arc::new(AppState {
+        db: Some(db.clone()),
+        ..Default::default()
+    });
+    let app = gossnab::app_router_with_state(state);
+
+    let payload = serde_json::json!({
+        "action": "created",
+        "package": {
+            "name": "joaju-table",
+            "version": "0.2.0-dev.66",
+            "package_type": "cargo"
+        }
+    });
+    let res = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/webhooks/forgejo")
+                .header("content-type", "application/json")
+                .body(Body::from(payload.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::ACCEPTED);
+    let list = db.list_dispatches(None, None, None, 10).unwrap();
+    assert_eq!(
+        list.len(),
+        1,
+        "Pacote Cargo com acao 'created' deve gerar dispatch de cascade bump no banco"
+    );
+    assert_eq!(list[0].app, "joaju-table");
+    assert_eq!(list[0].kind, "bump");
+}
