@@ -618,12 +618,13 @@ pub async fn post_forgejo_webhook(
             recent.insert(dedup_key, now);
         }
 
-        // Ignora camadas intermediárias do Kaniko, imagens internas de CI e digests
+        // Ignora camadas intermediárias do Kaniko, imagens internas de CI, digests e libs estáticas C-ABI
         if version.starts_with("sha256:")
             || (version.len() == 64 && version.chars().all(|c| c.is_ascii_hexdigit()))
             || app == "kaniko-cache"
             || app.starts_with("gost-ci-")
             || app.starts_with("mirror-")
+            || app.ends_with("-static")
         {
             eprintln!(
                 "★ [WEBHOOK/FORGEJO] ignorando artefato interno/esteira '{}' (tipo: '{}', versao: '{}')",
