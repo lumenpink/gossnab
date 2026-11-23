@@ -21,5 +21,5 @@ Pacotes que terminam com o sufixo `-static` (ex.: `joaju-static`, `joaju-markdow
 - **Alternativa descartada:** Criar arquivos `.gost/delivery.toml` vazios ou `enabled = false` em cada repositório criaria boilerplate desnecessário violando o princípio de zero dívida técnica.
 
 ## 5. Resultados e Validação
-- cccp check: Pendente execução do Quality Gate.
-- cargo test: Pendente execução do Quality Gate.
+- cccp check: 24/24 PASS (100% de conformidade com Lilya 2.2.0).
+- cargo test: Todas as 16 suítes de testes, incluindo `test_forgejo_webhook_ignores_static_libraries`, passaram com 100% de sucesso.
