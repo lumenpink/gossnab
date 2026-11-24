@@ -47,3 +47,4 @@ Esta especificação define o alinhamento das URLs de artefatos, o tratamento co
   - **Docker Compose:** Contêiner `gossnabd` recarregado com healthcheck `curl` funcionando e em estado `healthy`.
   - **Generic Packages da Gambi:** Uploads canônicos de `/kn` e `/cccp` realizados e testados com sucesso via HTTP 200.
 
+
