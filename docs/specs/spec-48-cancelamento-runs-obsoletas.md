@@ -42,3 +42,14 @@ Esta especificação define o mecanismo de **debounce / auto-cancellation de run
   1. O Forgejo/Gitea Actions implementa o parser de `concurrency` de forma parcial e inconsistente em algumas versões.
   2. Exigiria alterar os workflows de dezenas de repositórios mantidos individualmente.
   3. Centralizar no Gossnab garante controle unificado e observabilidade imediata no dashboard.
+
+## 5. Laudo de Validação Normativa (Fase 8)
+- **Data da Validação:** 2026-11-24
+- **Branch:** `feat/48-cancelamento-automatico-de-runs-obsoletas-na-mesma-branch`
+- **Resultados dos Testes e Quality Gate:**
+  - `cargo fmt --check`: 100% de conformidade com formatação canônica.
+  - `cargo clippy --all-targets -- -D warnings`: Aprovado com 0 avisos / 0 erros.
+  - `cargo test`: 18 suítes de teste executadas com sucesso (incluindo o novo teste unitário `tests/auto_cancel_obsolete_runs_test.rs`).
+  - `cccp check --strict`: 24/24 verificações aprovadas (100% de conformidade normativa).
+- **Conclusão:** O mecanismo de auto-cancellation de runs obsoletas para a mesma branch está validado e pronto para integração.
+

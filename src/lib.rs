@@ -261,6 +261,32 @@ pub fn sync_actions_runs_for_repo(
     Ok(updated)
 }
 
+/// Cancela runs obsoletas na mesma branch de um repositório após um push mais recente
+pub fn cancel_obsolete_runs_for_push(
+    info: &crate::forges::RepoForgeInfo,
+    branch: &str,
+    new_sha: &str,
+) -> Result<usize, String> {
+    let client = crate::forges::ForgeClient::new();
+    let runs = client.fetch_actions_runs(info, 30)?;
+    let to_cancel = crate::forges::find_obsolete_runs_to_cancel(&runs, branch, new_sha);
+
+    let mut cancelled_count = 0;
+    for run in to_cancel {
+        eprintln!(
+            "★ [AUTO-CANCEL] cancelando run obsoleta #{} ({}) na branch '{}' superada pelo commit {}",
+            run.id, run.title, branch, new_sha
+        );
+        if let Err(e) = client.cancel_action_run(info, run.id) {
+            eprintln!("★ [AUTO-CANCEL] aviso ao cancelar run #{}: {}", run.id, e);
+        } else {
+            cancelled_count += 1;
+        }
+    }
+
+    Ok(cancelled_count)
+}
+
 #[utoipa::path(
     get,
     path = "/api/v1/artifacts/pending-cd",
@@ -623,6 +649,48 @@ pub async fn post_forgejo_webhook(
                     commit,
                 },
             );
+        }
+    }
+
+    // Auto-cancellation de runs obsoletas da mesma branch em eventos de push
+    if payload.get("commits").is_some() || event_kind == "push" {
+        let repo_owner = payload["repository"]["owner"]["login"]
+            .as_str()
+            .or_else(|| payload["repository"]["owner"]["username"].as_str())
+            .unwrap_or("lumen");
+        let repo_short_name = payload["repository"]["name"].as_str().unwrap_or("");
+        let branch = payload["ref"].as_str().unwrap_or("");
+        let after_sha = payload["after"]
+            .as_str()
+            .or_else(|| payload["head_commit"]["id"].as_str())
+            .unwrap_or("");
+
+        if !repo_short_name.is_empty() && !branch.is_empty() && !after_sha.is_empty() {
+            let forge_info = crate::forges::RepoForgeInfo {
+                provider: crate::forges::ForgeType::Forgejo,
+                host: "gambi.2lp.in".to_string(),
+                owner: repo_owner.to_string(),
+                repo: repo_short_name.to_string(),
+            };
+            let info_clone = forge_info.clone();
+            let branch_str = branch.to_string();
+            let sha_str = after_sha.to_string();
+            let state_clone = Arc::clone(&state);
+
+            // Executa em background para não travar o webhook
+            tokio::task::spawn_blocking(move || {
+                match cancel_obsolete_runs_for_push(&info_clone, &branch_str, &sha_str) {
+                    Ok(count) if count > 0 => {
+                        eprintln!(
+                            "★ [WEBHOOK/FORGEJO] canceladas {} run(s) obsoleta(s) para {} na branch {}",
+                            count, info_clone.repo, branch_str
+                        );
+                        let _ = sync_actions_runs_for_repo(&state_clone, &info_clone, 30);
+                    }
+                    Ok(_) => {}
+                    Err(e) => eprintln!("★ [WEBHOOK/FORGEJO] erro no auto-cancel: {}", e),
+                }
+            });
         }
     }
 

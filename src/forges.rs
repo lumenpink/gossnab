@@ -896,6 +896,66 @@ impl ForgeClient {
 
         Ok(parse_action_runs_json(&body))
     }
+
+    pub fn cancel_action_run(&self, info: &RepoForgeInfo, run_id: u64) -> Result<(), String> {
+        let api_url = match info.provider {
+            ForgeType::Codeberg | ForgeType::Tildegit | ForgeType::Forgejo => {
+                format!(
+                    "https://{}/api/v1/repos/{}/{}/actions/runs/{}/cancel",
+                    info.host, info.owner, info.repo, run_id
+                )
+            }
+            ForgeType::GitHub => {
+                format!(
+                    "https://api.github.com/repos/{}/{}/actions/runs/{}/cancel",
+                    info.owner, info.repo, run_id
+                )
+            }
+            ForgeType::GitLab => {
+                let enc_path = format!("{}%2F{}", info.owner, info.repo);
+                format!(
+                    "https://{}/api/v4/projects/{}/pipelines/{}/cancel",
+                    info.host, enc_path, run_id
+                )
+            }
+        };
+
+        let mut req = self
+            .agent
+            .post(&api_url)
+            .header("Accept", "application/json");
+
+        if let Some(token) = resolve_token_for_host(&info.host, info.provider) {
+            match info.provider {
+                ForgeType::GitHub => {
+                    req = req
+                        .header("Authorization", format!("Bearer {}", token))
+                        .header("User-Agent", "gossnab/0.1.0");
+                }
+                ForgeType::GitLab => {
+                    req = req.header("PRIVATE-TOKEN", token);
+                }
+                ForgeType::Codeberg | ForgeType::Tildegit | ForgeType::Forgejo => {
+                    req = req.header("Authorization", format!("token {}", token));
+                }
+            }
+        }
+
+        let resp = req
+            .send_empty()
+            .map_err(|e| format!("Failed to send cancel request to {}: {}", api_url, e))?;
+
+        let status = resp.status().as_u16();
+        // 200 (OK), 202 (Accepted - GitHub), 204 (No Content - Forgejo), 404/409 (Já finalizado ou não encontrado)
+        if status == 200 || status == 202 || status == 204 || status == 404 || status == 409 {
+            Ok(())
+        } else {
+            Err(format!(
+                "Falha ao cancelar run {} em {}: status HTTP {}",
+                run_id, api_url, status
+            ))
+        }
+    }
 }
 
 pub fn parse_single_issue_json(item: &serde_json::Value) -> Option<ForgeIssue> {
@@ -1091,4 +1151,45 @@ pub fn parse_action_runs_json(val: &serde_json::Value) -> Vec<ForgeActionRun> {
     }
 
     runs
+}
+
+/// Identifica runs obsoletas que devem ser canceladas em uma mesma branch.
+///
+/// Uma run é considerada obsoleta quando:
+/// 1. Pertence à mesma branch alvo.
+/// 2. Está em estado pendente ou em andamento (`waiting`, `queued`, `running`, `blocked`).
+/// 3. O commit associado (`head_sha`) é diferente do commit mais recente (`current_sha`).
+pub fn find_obsolete_runs_to_cancel<'a>(
+    runs: &'a [ForgeActionRun],
+    branch: &str,
+    current_sha: &str,
+) -> Vec<&'a ForgeActionRun> {
+    let clean_branch = branch.trim_start_matches("refs/heads/");
+    runs.iter()
+        .filter(|run| {
+            let run_branch = run.head_branch.trim_start_matches("refs/heads/");
+            if run_branch != clean_branch {
+                return false;
+            }
+
+            let is_active = matches!(
+                run.status.as_str(),
+                "waiting" | "queued" | "running" | "blocked" | "in_progress"
+            );
+            if !is_active {
+                return false;
+            }
+
+            // Se for o mesmo commit, mantém ativo (não cancela a si próprio)
+            if !current_sha.is_empty()
+                && (run.head_sha == current_sha
+                    || current_sha.starts_with(&run.head_sha)
+                    || run.head_sha.starts_with(current_sha))
+            {
+                return false;
+            }
+
+            true
+        })
+        .collect()
 }
