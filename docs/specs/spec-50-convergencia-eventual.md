@@ -48,3 +48,4 @@ Para garantir que o ecossistema convirja para o estado desejado mesmo após falh
   - `cccp check --strict`: 24/24 verificações aprovadas (100% de conformidade normativa).
   - `docs/openapi.yaml`: Atualizado em estrita paridade com a nova rota `POST /api/v1/convergence/reconcile`.
 
+
