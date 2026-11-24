@@ -39,28 +39,37 @@ fn test_filter_unprocessed_packages_for_reconciliation() {
     ];
 
     // Simula que a versão 0.1.0-dev.520 do banca já foi despachada com sucesso
-    let existing_dispatches = vec![
-        DispatchRecord {
-            id: "disp-1".to_string(),
-            app: "banca".to_string(),
-            version: "0.1.0-dev.520".to_string(),
-            channel: "nightly".to_string(),
-            kind: "cd".to_string(),
-            command: None,
-            status: "success".to_string(),
-            error_message: None,
-            log_output: None,
-            duration_ms: None,
-            created_at: "2026-11-23T00:05:00Z".to_string(),
-            updated_at: "2026-11-23T00:06:00Z".to_string(),
-        }
-    ];
+    let existing_dispatches = vec![DispatchRecord {
+        id: "disp-1".to_string(),
+        app: "banca".to_string(),
+        version: "0.1.0-dev.520".to_string(),
+        channel: "nightly".to_string(),
+        kind: "cd".to_string(),
+        command: None,
+        status: "success".to_string(),
+        error_message: None,
+        log_output: None,
+        duration_ms: None,
+        created_at: "2026-11-23T00:05:00Z".to_string(),
+        updated_at: "2026-11-23T00:06:00Z".to_string(),
+    }];
 
-    let pending = gossnab::convergence::filter_eligible_packages_to_reconcile(&packages, &existing_dispatches);
+    let pending = gossnab::convergence::filter_eligible_packages_to_reconcile(
+        &packages,
+        &existing_dispatches,
+    );
 
     // Deve conter banca (0.1.0-dev.524) e joaju-markdown (0.1.0-dev.51)
     // Deve descartar kaniko-cache (interno) e banca 0.1.0-dev.520 (já concluído)
-    assert_eq!(pending.len(), 2, "deve retornar exatamente 2 pacotes elegíveis");
-    assert!(pending.iter().any(|p| p.name == "banca" && p.version == "0.1.0-dev.524"));
-    assert!(pending.iter().any(|p| p.name == "joaju-markdown" && p.version == "0.1.0-dev.51"));
+    assert_eq!(
+        pending.len(),
+        2,
+        "deve retornar exatamente 2 pacotes elegíveis"
+    );
+    assert!(pending
+        .iter()
+        .any(|p| p.name == "banca" && p.version == "0.1.0-dev.524"));
+    assert!(pending
+        .iter()
+        .any(|p| p.name == "joaju-markdown" && p.version == "0.1.0-dev.51"));
 }

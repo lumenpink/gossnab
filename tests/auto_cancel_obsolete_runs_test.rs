@@ -1,5 +1,5 @@
-use serde_json::json;
 use gossnab::forges::{find_obsolete_runs_to_cancel, parse_action_runs_json, ForgeActionRun};
+use serde_json::json;
 
 #[test]
 fn test_find_obsolete_runs_to_cancel() {
@@ -64,14 +64,14 @@ fn test_find_obsolete_runs_to_cancel() {
     });
 
     let runs: Vec<ForgeActionRun> = parse_action_runs_json(&raw);
-    
+
     // Quando um novo commit 'latest_sha' chega na branch 'feat/my-feature',
     // as runs 101 (waiting) e 102 (running) devem ser identificadas para cancelamento.
     // A run 103 tem o commit mais recente (não cancela).
     // A run 104 é de outra branch (não cancela).
     // A run 105 já está em status 'success' (não cancela).
     let to_cancel = find_obsolete_runs_to_cancel(&runs, "feat/my-feature", "latest_sha");
-    
+
     let cancelled_ids: Vec<u64> = to_cancel.iter().map(|r| r.id).collect();
     assert_eq!(cancelled_ids, vec![101, 102]);
 }
