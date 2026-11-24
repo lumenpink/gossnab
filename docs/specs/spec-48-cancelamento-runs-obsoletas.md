@@ -53,3 +53,4 @@ Esta especificação define o mecanismo de **debounce / auto-cancellation de run
   - `cccp check --strict`: 24/24 verificações aprovadas (100% de conformidade normativa).
 - **Conclusão:** O mecanismo de auto-cancellation de runs obsoletas para a mesma branch está validado e pronto para integração.
 
+
