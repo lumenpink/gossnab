@@ -40,7 +40,48 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 addr
             );
             let listener = tokio::net::TcpListener::bind(&addr).await?;
-            axum::serve(listener, crate::app_router()).await?;
+            let state = std::sync::Arc::new(crate::models::AppState {
+                db: crate::db::Database::open(&crate::db::default_db_path())
+                    .ok()
+                    .map(std::sync::Arc::new),
+                ..Default::default()
+            });
+
+            // Inicia tarefa periódica de convergência eventual em segundo plano (padrão: 60 minutos)
+            let conv_state = std::sync::Arc::clone(&state);
+            let interval_secs: u64 = std::env::var("GOSSNAB_CONVERGENCE_INTERVAL_SECS")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(3600);
+            tokio::spawn(async move {
+                let mut interval =
+                    tokio::time::interval(tokio::time::Duration::from_secs(interval_secs));
+                // O primeiro tick é imediato; aguarda o primeiro ciclo antes de varrer
+                interval.tick().await;
+                loop {
+                    interval.tick().await;
+                    eprintln!(
+                        "★ [CONVERGÊNCIA] Executando ciclo de convergência eventual com a forja..."
+                    );
+                    match crate::convergence::reconcile_forge_packages(
+                        &conv_state,
+                        "gambi.2lp.in",
+                        "lumen",
+                    ) {
+                        Ok(rep) => {
+                            if rep.dispatches_enqueued > 0 {
+                                eprintln!(
+                                    "★ [CONVERGÊNCIA] Reconciliação concluída: {} pacotes escaneados, {} dispatches enfileirados",
+                                    rep.packages_scanned, rep.dispatches_enqueued
+                                );
+                            }
+                        }
+                        Err(e) => eprintln!("★ [CONVERGÊNCIA] Erro ao reconciliar pacotes: {}", e),
+                    }
+                }
+            });
+
+            axum::serve(listener, crate::app_router_with_state(state)).await?;
         }
     }
 

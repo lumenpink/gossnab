@@ -67,6 +67,21 @@ paths:
       responses:
         '200':
           description: Ingestão de repositórios no catálogo concluída
+  /api/v1/convergence/reconcile:
+    post:
+      tags:
+      - crate
+      summary: Cria o router oficial com Swagger UI e endpoints de webhook e consulta
+      operationId: post_convergence_reconcile
+      responses:
+        '200':
+          description: Reconciliação disparada com sucesso
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/convergence.ConvergenceReport'
+        '500':
+          description: Falha ao consultar ou reconciliar pacotes da forja
   /api/v1/dispatches:
     get:
       tags:
@@ -363,6 +378,24 @@ components:
           items:
             $ref: '#/components/schemas/RepoEntry'
       additionalProperties: false
+    ConvergenceReport:
+      type: object
+      description: Relatório consolidado da execução de convergência eventual
+      required:
+      - packages_scanned
+      - dispatches_enqueued
+      - errors
+      properties:
+        dispatches_enqueued:
+          type: integer
+          minimum: 0
+        errors:
+          type: array
+          items:
+            type: string
+        packages_scanned:
+          type: integer
+          minimum: 0
     DeploymentEvent:
       type: object
       required:

@@ -2,6 +2,7 @@ pub mod ai;
 pub mod catalog;
 pub mod cli;
 pub mod config;
+pub mod convergence;
 pub mod db;
 pub mod forges;
 pub mod hooks;
@@ -41,6 +42,7 @@ use webhooks::WebhookPayload;
         post_forgejo_webhook,
         post_github_webhook,
         post_sourcehut_webhook,
+        post_convergence_reconcile,
     ),
     components(
         schemas(
@@ -59,6 +61,7 @@ use webhooks::WebhookPayload;
             RepoHookRegistration,
             RepoHealthResponse,
             WebhookPayload,
+            convergence::ConvergenceReport,
         )
     ),
     tags(
@@ -886,6 +889,22 @@ pub async fn post_sourcehut_webhook(
 }
 
 /// Cria o router oficial com Swagger UI e endpoints de webhook e consulta
+#[utoipa::path(
+    post,
+    path = "/api/v1/convergence/reconcile",
+    responses(
+        (status = 200, description = "Reconciliação disparada com sucesso", body = convergence::ConvergenceReport),
+        (status = 500, description = "Falha ao consultar ou reconciliar pacotes da forja")
+    )
+)]
+pub async fn post_convergence_reconcile(
+    State(state): State<Arc<AppState>>,
+) -> Result<Json<convergence::ConvergenceReport>, (StatusCode, String)> {
+    let report = convergence::reconcile_forge_packages(&state, "gambi.2lp.in", "lumen")
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))?;
+    Ok(Json(report))
+}
+
 pub fn app_router() -> Router {
     let db_path = crate::db::default_db_path();
     let db = crate::db::Database::open(&db_path).ok().map(Arc::new);
@@ -914,6 +933,10 @@ pub fn app_router_with_state(state: Arc<AppState>) -> Router {
         .route("/api/v1/webhooks/forgejo", post(post_forgejo_webhook))
         .route("/api/v1/webhooks/github", post(post_github_webhook))
         .route("/api/v1/webhooks/sourcehut", post(post_sourcehut_webhook))
+        .route(
+            "/api/v1/convergence/reconcile",
+            post(post_convergence_reconcile),
+        )
         .route(
             "/api/v1/openapi.yaml",
             get(|| async {

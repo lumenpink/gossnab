@@ -956,6 +956,77 @@ impl ForgeClient {
             ))
         }
     }
+
+    pub fn fetch_packages(
+        &self,
+        host: &str,
+        owner: &str,
+        limit: usize,
+    ) -> Result<Vec<ForgePackageItem>, String> {
+        let api_url = format!("https://{}/api/v1/packages/{}?limit={}", host, owner, limit);
+        let mut req = self
+            .agent
+            .get(&api_url)
+            .header("Accept", "application/json");
+
+        if let Some(token) = resolve_token_for_host(host, ForgeType::Forgejo) {
+            req = req.header("Authorization", format!("token {}", token));
+        }
+
+        let resp = req
+            .call()
+            .map_err(|e| format!("Falha ao consultar pacotes em {}: {}", api_url, e))?;
+
+        let body: serde_json::Value = resp
+            .into_body()
+            .read_json()
+            .map_err(|e| format!("Falha ao analisar JSON de pacotes: {}", e))?;
+
+        let mut items = Vec::new();
+        if let Some(arr) = body.as_array() {
+            for item in arr {
+                let id = item.get("id").and_then(|v| v.as_u64()).unwrap_or(0);
+                let name = item
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                let version = item
+                    .get("version")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                let pkg_type = item
+                    .get("type")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("generic")
+                    .to_string();
+                let html_url = item
+                    .get("html_url")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                let created_at = item
+                    .get("created_at")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+
+                if !name.is_empty() && !version.is_empty() {
+                    items.push(ForgePackageItem {
+                        id,
+                        name,
+                        version,
+                        pkg_type,
+                        html_url,
+                        created_at,
+                    });
+                }
+            }
+        }
+
+        Ok(items)
+    }
 }
 
 pub fn parse_single_issue_json(item: &serde_json::Value) -> Option<ForgeIssue> {
@@ -1051,6 +1122,16 @@ pub fn parse_issues_json(
         }
     }
     Ok(issues)
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ForgePackageItem {
+    pub id: u64,
+    pub name: String,
+    pub version: String,
+    pub pkg_type: String,
+    pub html_url: String,
+    pub created_at: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
