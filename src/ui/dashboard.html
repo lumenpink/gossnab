@@ -284,6 +284,22 @@
       return isNaN(d) ? iso : d.toLocaleString('pt-BR');
     }
 
+    async function retryDispatch(id) {
+      if (!confirm('Deseja reexecutar este dispatch de CD/automação?')) return;
+      try {
+        const res = await fetch('/api/v1/dispatches/' + encodeURIComponent(id) + '/retry', { method: 'POST' });
+        if (res.ok) {
+          const data = await res.json();
+          alert('Reexecução enfileirada com sucesso! Novo ID: ' + (data.new_dispatch_id || ''));
+          loadDispatches();
+        } else {
+          alert('Falha ao reexecutar dispatch (HTTP ' + res.status + ')');
+        }
+      } catch (err) {
+        alert('Erro ao solicitar reexecução: ' + err.message);
+      }
+    }
+
     async function loadDispatches() {
       const params = new URLSearchParams();
       const app = document.getElementById('filter-app').value.trim();
@@ -346,7 +362,12 @@
             <td><span class="badge st-${esc(item.status)}">${esc(item.status)}</span></td>
             <td class="mono">${fmtDuration(item.duration_ms)}</td>
             <td>${fmtTime(item.updated_at)}</td>
-            <td><button type="button" onclick="event.stopPropagation(); toggleLog('${esc(item.id)}')">${isOpen ? 'Ocultar' : 'Ver Log'}</button></td>
+            <td>
+              <div style="display:flex;gap:0.4rem;">
+                <button type="button" onclick="event.stopPropagation(); toggleLog('${esc(item.id)}')">${isOpen ? 'Ocultar' : 'Ver Log'}</button>
+                <button type="button" class="btn-retry" style="background:var(--accent,#0055ff);color:#fff;border:none;padding:0.2rem 0.5rem;border-radius:4px;cursor:pointer;" onclick="event.stopPropagation(); retryDispatch('${esc(item.id)}')">Retry</button>
+              </div>
+            </td>
           </tr>
           ${detailRow}
         `;

@@ -147,6 +147,27 @@ paths:
                 $ref: '#/components/schemas/DispatchRecord'
         '404':
           description: Dispatch nao encontrado
+  /api/v1/dispatches/{id}/retry:
+    post:
+      tags:
+      - crate
+      operationId: post_dispatch_retry
+      parameters:
+      - name: id
+        in: path
+        description: Identificador do dispatch a ser reexecutado
+        required: true
+        schema:
+          type: string
+      responses:
+        '202':
+          description: Reexecução aceita e enfileirada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RetryResponse'
+        '404':
+          description: Dispatch original não encontrado
   /api/v1/events/deployment:
     post:
       tags:
@@ -647,6 +668,19 @@ components:
           type: string
           nullable: true
       additionalProperties: false
+    RetryResponse:
+      type: object
+      required:
+      - message
+      - original_dispatch_id
+      - new_dispatch_id
+      properties:
+        message:
+          type: string
+        new_dispatch_id:
+          type: string
+        original_dispatch_id:
+          type: string
     StagingArtifact:
       type: object
       required:

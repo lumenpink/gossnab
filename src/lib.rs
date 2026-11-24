@@ -43,6 +43,7 @@ use webhooks::WebhookPayload;
         post_github_webhook,
         post_sourcehut_webhook,
         post_convergence_reconcile,
+        post_dispatch_retry,
     ),
     components(
         schemas(
@@ -62,6 +63,7 @@ use webhooks::WebhookPayload;
             RepoHealthResponse,
             WebhookPayload,
             convergence::ConvergenceReport,
+            RetryResponse,
         )
     ),
     tags(
@@ -186,6 +188,67 @@ pub async fn get_dispatch_detail(
         Some(rec) => Ok(Json(rec)),
         None => Err(StatusCode::NOT_FOUND),
     }
+}
+
+#[derive(Debug, serde::Serialize, utoipa::ToSchema)]
+pub struct RetryResponse {
+    pub message: String,
+    pub original_dispatch_id: String,
+    pub new_dispatch_id: String,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/dispatches/{id}/retry",
+    params(
+        ("id" = String, Path, description = "Identificador do dispatch a ser reexecutado"),
+    ),
+    responses(
+        (status = 202, description = "Reexecução aceita e enfileirada", body = RetryResponse),
+        (status = 404, description = "Dispatch original não encontrado")
+    )
+)]
+pub async fn post_dispatch_retry(
+    State(state): State<Arc<AppState>>,
+    axum::extract::Path(id): axum::extract::Path<String>,
+) -> Result<(StatusCode, Json<RetryResponse>), StatusCode> {
+    let original = state
+        .db
+        .as_ref()
+        .and_then(|db| db.get_dispatch_by_id(&id).ok().flatten())
+        .ok_or(StatusCode::NOT_FOUND)?;
+
+    let app = original.app;
+    let version = original.version;
+    let channel = original.channel;
+    let kind = original.kind;
+
+    let kn_args = if kind == "bump" {
+        vec![
+            "cascade".to_string(),
+            "--kind".to_string(),
+            "cargo".to_string(),
+            "--package".to_string(),
+            app.clone(),
+            "--version".to_string(),
+            version.clone(),
+        ]
+    } else {
+        let workspace_task = crate::config::resolve_workspace_root()
+            .unwrap_or_else(|_| std::path::PathBuf::from("."));
+        crate::catalog::build_kn_dispatch_args(&workspace_task, &app, &version, &channel)
+    };
+
+    let new_dispatch_id = enqueue_and_spawn_kn(&state, &app, &version, &channel, &kind, kn_args);
+
+    Ok((
+        StatusCode::ACCEPTED,
+        Json(RetryResponse {
+            message: "Reexecução de dispatch enfileirada com sucesso".to_string(),
+            original_dispatch_id: id,
+            new_dispatch_id,
+        }),
+    ))
 }
 
 #[utoipa::path(
@@ -499,14 +562,14 @@ pub fn is_tagged_stable_version(version: &str) -> bool {
             .all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()))
 }
 
-fn enqueue_and_spawn_kn(
+pub fn enqueue_and_spawn_kn(
     state: &Arc<AppState>,
     app: &str,
     version: &str,
     channel: &str,
     kind: &str,
     kn_args: Vec<String>,
-) {
+) -> String {
     let now = chrono::Utc::now().to_rfc3339();
     let dispatch_id = format!("disp-{}", uuid::Uuid::new_v4());
     let command_str = format!("kn {}", kn_args.join(" "));
@@ -530,7 +593,7 @@ fn enqueue_and_spawn_kn(
         let _ = db.insert_dispatch(&record);
     }
 
-    let id_task = dispatch_id;
+    let id_task = dispatch_id.clone();
     let db_task = state.db.clone();
 
     tokio::spawn(async move {
@@ -593,6 +656,8 @@ fn enqueue_and_spawn_kn(
             }
         }
     });
+
+    dispatch_id
 }
 
 #[utoipa::path(
@@ -923,6 +988,7 @@ pub fn app_router_with_state(state: Arc<AppState>) -> Router {
         .route("/api/v1/queue", get(get_queue))
         .route("/api/v1/dispatches", get(get_dispatches))
         .route("/api/v1/dispatches/:id", get(get_dispatch_detail))
+        .route("/api/v1/dispatches/:id/retry", post(post_dispatch_retry))
         .route("/api/v1/artifacts/pending-cd", get(get_pending_cd))
         .route("/api/v1/events/deployment", post(post_deployment_event))
         .route("/api/v1/apps/:slug/update", get(get_app_update))

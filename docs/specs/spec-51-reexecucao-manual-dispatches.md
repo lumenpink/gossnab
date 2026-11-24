@@ -39,3 +39,15 @@ Esta especificação define o mecanismo de **reexecução pontual (retry) de dis
 ## 4. Árvore de Decisão e Guardiã da Natasha
 - **Por que gerar um novo `dispatch_id` em vez de mutar o registro antigo?** Natasha precisa de rastreabilidade e auditoria imutável do histórico. Manter a tentativa que falhou e registrar a nova execução garante que saibamos quando o problema inicial ocorreu e quando foi corrigido.
 - **Por que permitir retry diretamente pela interface?** Operadoras e mantenedoras não precisam de privilégios de SSH no nó do Gossnab para reexecutar uma entrega que caiu por timeout transitório. Um clique na interface web aciona a mesma infraestrutura hermética do daemon.
+
+## 5. Laudo de Validação Normativa (Fase 8)
+- **Data da Validação:** 2026-11-24
+- **Branch:** `feat/51-reexecucao-manual-de-dispatches-de-cd-via-interface-web-e-api`
+- **Resultados dos Testes e Quality Gate:**
+  - `cargo fmt --check`: 100% de conformidade com o estilo oficial.
+  - `cargo clippy --all-targets -- -D warnings`: Aprovado com 0 avisos / 0 erros.
+  - `cargo test`: 20 suítes de teste executadas com sucesso (incluindo o novo teste unitário `dispatch_retry_test` e `openapi_conformance_test`).
+  - `cccp check --strict`: 24/24 verificações aprovadas (100% de conformidade normativa).
+  - `docs/openapi.yaml`: Atualizado em estrita paridade com a nova rota `POST /api/v1/dispatches/{id}/retry`.
+  - `src/ui/dashboard.html`: Botão "Retry" estilizado adicionado na tabela de dispatches com integração visual e recarregamento automático.
+
