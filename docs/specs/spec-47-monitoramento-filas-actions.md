@@ -38,3 +38,14 @@ Esta especificação estabelece o mecanismo ativo de monitoramento de filas via 
 - **Por que consulta ativa à API REST em vez de esperar por webhooks?** Natasha precisa saber que o Forgejo não suporta saída de webhooks para Actions. Esperar por webhooks resultaria em um painel perpetuamente vazio para todos os repositórios hospedados na Gambi.
 - **Por que reaproveitar o contrato de `QueueItem` existente?** O Gossnab já declarava o schema `QueueItem` e `QueueResponse` em sua especificação OpenAPI. Mapear as `ForgeActionRun` diretamente para este modelo evita quebrar clientes de API existentes e unifica a semântica de fila entre forjas heterogêneas.
 - **Alternativa descartada:** Acessar o socket do Docker local do runner (`/var/run/docker.sock`). Descartado sumariamente por violar o isolamento de privilégios e a portabilidade de nós remotos. Natasha poderá mover o Gossnab ou os runners para nós distintos sem qualquer acoplamento de infraestrutura.
+
+## 5. Laudo de Validação Normativa (Fase 8)
+- **Data da Validação:** 2026-11-24
+- **Branch:** `feat/47-monitoramento-e-observabilidade-das-filas-de-actions-das-forjas`
+- **Resultados dos Testes e Quality Gate:**
+  - `cargo fmt --check`: 100% em conformidade com o estilo oficial.
+  - `cargo clippy --all-targets -- -D warnings`: Aprovado com 0 avisos / 0 erros.
+  - `cargo test`: 17 suítes de teste executadas com sucesso, incluindo os novos testes unitários e de integração em `tests/queue_actions_monitor_test.rs` (2 testes específicos aprovados: parsing de payload de actions da forja e consolidação do endpoint `/api/v1/queue`).
+  - `cccp check --strict`: 24/24 verificações aprovadas (100% de compliance normativa).
+- **Conclusão:** O ciclo de monitoramento e visualização de filas de Actions atende plenamente aos critérios de aceitação e está pronto para integração.
+
