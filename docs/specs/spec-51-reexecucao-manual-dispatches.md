@@ -51,3 +51,4 @@ Esta especificação define o mecanismo de **reexecução pontual (retry) de dis
   - `docs/openapi.yaml`: Atualizado em estrita paridade com a nova rota `POST /api/v1/dispatches/{id}/retry`.
   - `src/ui/dashboard.html`: Botão "Retry" estilizado adicionado na tabela de dispatches com integração visual e recarregamento automático.
 
+
