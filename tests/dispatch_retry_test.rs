@@ -19,7 +19,9 @@ async fn test_dispatch_retry_endpoint() {
         version: "0.1.0-dev.524".to_string(),
         channel: "nightly".to_string(),
         kind: "cd".to_string(),
-        command: Some("kn delivery --app banca --channel nightly --version 0.1.0-dev.524".to_string()),
+        command: Some(
+            "kn delivery --app banca --channel nightly --version 0.1.0-dev.524".to_string(),
+        ),
         status: "failed".to_string(),
         error_message: Some("Network timeout".to_string()),
         log_output: Some("Error: timeout".to_string()),
@@ -48,8 +50,15 @@ async fn test_dispatch_retry_endpoint() {
     let body = res.into_body().collect().await.unwrap().to_bytes();
     let json_res: serde_json::Value = serde_json::from_slice(&body).unwrap();
     let new_id = json_res["new_dispatch_id"].as_str().unwrap();
-    assert!(new_id.starts_with("disp-"), "Novo id deve comecar com disp-: {}", new_id);
-    assert_ne!(new_id, "disp-failed-123", "Novo id nao pode ser igual ao anterior");
+    assert!(
+        new_id.starts_with("disp-"),
+        "Novo id deve comecar com disp-: {}",
+        new_id
+    );
+    assert_ne!(
+        new_id, "disp-failed-123",
+        "Novo id nao pode ser igual ao anterior"
+    );
 
     // 2. Invoca retry sobre dispatch inexistente -> 404
     let req_not_found = Request::builder()
