@@ -35,3 +35,15 @@ Esta especificação define o alinhamento das URLs de artefatos, o tratamento co
 ## 4. Árvore de Decisão e Guardiã da Natasha
 - **Por que unificar o download em `/kn` e `/cccp`?** O registro de pacotes genéricos da Gambi indexa os artefatos pelo nome fornecido no momento do upload. Padronizar como `/kn` e `/cccp` elimina divergências de nomenclatura com sufixos de arquitetura na esteira de automação.
 - **Por que aceitar `created` para pacotes genéricos?** No Forgejo, pacotes genéricos enviados via API REST (`PUT /api/packages/{owner}/generic/{name}/{version}/{file}`) disparam apenas o evento `created`. Descartar `created` congelava a entrega de todos os serviços que publicam artefatos compilados genéricos.
+
+## 5. Laudo de Validação Normativa (Fase 8)
+- **Data da Validação:** 2026-11-24
+- **Branch:** `fix/49-corrigir-download-de-ferramentas-no-dockerfile-e-suporte-a-pacotes-generic`
+- **Resultados dos Testes e Quality Gate:**
+  - `cargo fmt --check`: 100% aprovado.
+  - `cargo clippy --all-targets -- -D warnings`: Aprovado com 0 avisos / 0 erros.
+  - `cargo test`: 18 suítes de teste executadas com sucesso, incluindo o novo teste unitário `test_forgejo_webhook_generic_package_created_enqueues_staging`.
+  - `cccp check --strict`: 24/24 verificações aprovadas (100% de conformidade normativa).
+  - **Docker Compose:** Contêiner `gossnabd` recarregado com healthcheck `curl` funcionando e em estado `healthy`.
+  - **Generic Packages da Gambi:** Uploads canônicos de `/kn` e `/cccp` realizados e testados com sucesso via HTTP 200.
+

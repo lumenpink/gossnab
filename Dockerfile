@@ -33,7 +33,7 @@ RUN chmod +x /usr/local/bin/apksigner
 ARG KN_CACHEBUST=1
 RUN curl -fsSL https://gambi.2lp.in/api/packages/lumen/generic/kombinat/nightly/kn -o /usr/local/bin/kn && \
     chmod +x /usr/local/bin/kn && \
-    curl -fsSL https://gambi.2lp.in/api/packages/lumen/generic/cccp/nightly/cccp-linux-amd64 -o /usr/local/bin/cccp && \
+    curl -fsSL https://gambi.2lp.in/api/packages/lumen/generic/cccp/nightly/cccp -o /usr/local/bin/cccp && \
     chmod +x /usr/local/bin/cccp
 
 ENV RUSTUP_HOME=/usr/local/rustup

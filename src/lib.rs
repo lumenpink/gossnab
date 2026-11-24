@@ -707,13 +707,13 @@ pub async fn post_forgejo_webhook(
             .or_else(|| pkg["package_type"].as_str())
             .unwrap_or("generic");
 
-        // Forgejo dispara 'created' e 'published' em sucessão para pacotes genéricos/container.
-        // Para pacotes Cargo ('cargo publish'), o upload é atômico e a forja emite apenas 'created'.
-        let is_cargo = pkg_type.eq_ignore_ascii_case("cargo");
-        if action == "created" && !is_cargo {
+        // Forgejo dispara 'created' para pacotes Cargo e genéricos.
+        // Em containers Docker, pode disparar 'created' e 'published' sucessivos.
+        // Aceitamos tanto 'created' quanto 'published', com deduplicação temporal de 15s abaixo.
+        if !matches!(action, "created" | "published") {
             eprintln!(
-                "★ [WEBHOOK/FORGEJO] ignorando ação 'created' para aguardar 'published' do pacote '{}' (tipo: '{}')",
-                repo_name, pkg_type
+                "★ [WEBHOOK/FORGEJO] ignorando ação de pacote não suportada '{}' para '{}' (tipo: '{}')",
+                action, repo_name, pkg_type
             );
             return StatusCode::ACCEPTED;
         }
