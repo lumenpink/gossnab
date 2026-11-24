@@ -629,7 +629,19 @@ pub fn enqueue_and_spawn_kn(
                         );
                     }
                 } else {
-                    let clean_err = sanitize_log_output(&stderr);
+                    let err_raw = if stderr.trim().is_empty() {
+                        if stdout.trim().is_empty() {
+                            format!(
+                                "Comando encerrou com código de falha: {:?}",
+                                out.status.code()
+                            )
+                        } else {
+                            stdout.to_string()
+                        }
+                    } else {
+                        stderr.to_string()
+                    };
+                    let clean_err = sanitize_log_output(&err_raw);
                     if let Some(ref db) = db_task {
                         let _ = db.update_dispatch_result(
                             &id_task,

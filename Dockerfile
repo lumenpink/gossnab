@@ -30,7 +30,7 @@ COPY apksigner.jar /usr/local/share/java/apksigner.jar
 COPY apksigner-wrapper.sh /usr/local/bin/apksigner
 RUN chmod +x /usr/local/bin/apksigner
 
-ARG KN_CACHEBUST=1
+ARG KN_CACHEBUST=20261124
 RUN curl -fsSL https://gambi.2lp.in/api/packages/lumen/generic/kombinat/nightly/kn -o /usr/local/bin/kn && \
     chmod +x /usr/local/bin/kn && \
     curl -fsSL https://gambi.2lp.in/api/packages/lumen/generic/cccp/nightly/cccp -o /usr/local/bin/cccp && \
