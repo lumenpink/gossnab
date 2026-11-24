@@ -2,6 +2,7 @@ use axum::{
     body::Body,
     http::{Request, StatusCode},
 };
+use http_body_util::BodyExt;
 use tower::ServiceExt;
 
 #[tokio::test]
@@ -128,4 +129,50 @@ async fn test_forgejo_webhook_package_deduplication() {
 
     let res2 = app.oneshot(req2).await.unwrap();
     assert_eq!(res2.status(), StatusCode::ACCEPTED);
+}
+
+#[tokio::test]
+async fn test_forgejo_webhook_generic_package_created_enqueues_staging() {
+    let app = gossnab::app_router();
+
+    let payload = r#"{
+        "action": "created",
+        "repository": {
+            "name": "banca"
+        },
+        "package": {
+            "name": "banca",
+            "version": "0.1.0-dev.525",
+            "type": "generic"
+        }
+    }"#;
+
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/v1/webhooks/forgejo")
+        .header("content-type", "application/json")
+        .header("x-forgejo-event", "package")
+        .body(Body::from(payload))
+        .unwrap();
+
+    let res = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::ACCEPTED);
+
+    // Consulta pending-cd para verificar que o pacote generic em evento 'created' foi admitido
+    let req_pending = Request::builder()
+        .method("GET")
+        .uri("/api/v1/artifacts/pending-cd")
+        .body(Body::empty())
+        .unwrap();
+
+    let res_pending = app.oneshot(req_pending).await.unwrap();
+    assert_eq!(res_pending.status(), StatusCode::OK);
+
+    let body = res_pending.into_body().collect().await.unwrap().to_bytes();
+    let body_str = String::from_utf8_lossy(&body);
+    assert!(
+        body_str.contains("banca") && body_str.contains("0.1.0-dev.525"),
+        "Artefato de pacote genérico criado deve estar presente em pending-cd: {}",
+        body_str
+    );
 }
