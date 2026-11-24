@@ -837,6 +837,65 @@ impl ForgeClient {
             Err(format!("Forja retornou status HTTP inexperado: {}", status))
         }
     }
+
+    pub fn fetch_actions_runs(
+        &self,
+        info: &RepoForgeInfo,
+        limit: usize,
+    ) -> Result<Vec<ForgeActionRun>, String> {
+        let api_url = match info.provider {
+            ForgeType::Codeberg | ForgeType::Tildegit | ForgeType::Forgejo => {
+                format!(
+                    "https://{}/api/v1/repos/{}/{}/actions/runs?limit={}",
+                    info.host, info.owner, info.repo, limit
+                )
+            }
+            ForgeType::GitHub => {
+                format!(
+                    "https://api.github.com/repos/{}/{}/actions/runs?per_page={}",
+                    info.owner, info.repo, limit
+                )
+            }
+            ForgeType::GitLab => {
+                let enc_path = format!("{}%2F{}", info.owner, info.repo);
+                format!(
+                    "https://{}/api/v4/projects/{}/pipelines?per_page={}",
+                    info.host, enc_path, limit
+                )
+            }
+        };
+
+        let mut req = self
+            .agent
+            .get(&api_url)
+            .header("User-Agent", "gossnab/1.0.0")
+            .header("Accept", "application/json");
+
+        if let Some(token) = resolve_token_for_host(&info.host, info.provider) {
+            match info.provider {
+                ForgeType::Codeberg | ForgeType::Tildegit | ForgeType::Forgejo => {
+                    req = req.header("Authorization", &format!("token {}", token));
+                }
+                ForgeType::GitHub => {
+                    req = req.header("Authorization", &format!("Bearer {}", token));
+                }
+                ForgeType::GitLab => {
+                    req = req.header("PRIVATE-TOKEN", &token);
+                }
+            }
+        }
+
+        let resp = req
+            .call()
+            .map_err(|e| format!("Failed to fetch actions runs from {}: {}", api_url, e))?;
+
+        let body: serde_json::Value = resp
+            .into_body()
+            .read_json()
+            .map_err(|e| format!("Failed to parse actions runs JSON: {}", e))?;
+
+        Ok(parse_action_runs_json(&body))
+    }
 }
 
 pub fn parse_single_issue_json(item: &serde_json::Value) -> Option<ForgeIssue> {
@@ -932,4 +991,104 @@ pub fn parse_issues_json(
         }
     }
     Ok(issues)
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ForgeActionRun {
+    pub id: u64,
+    pub title: String,
+    pub status: String,
+    pub event: String,
+    pub head_branch: String,
+    pub head_sha: String,
+    pub html_url: String,
+    pub created_at: Option<String>,
+    pub updated_at: Option<String>,
+}
+
+pub fn parse_action_runs_json(val: &serde_json::Value) -> Vec<ForgeActionRun> {
+    let list_opt = val
+        .get("workflow_runs")
+        .and_then(|v| v.as_array())
+        .or_else(|| val.as_array());
+
+    let mut runs = Vec::new();
+    let Some(arr) = list_opt else {
+        return runs;
+    };
+
+    for item in arr {
+        let id = if let Some(num) = item.get("id").and_then(|v| v.as_u64()) {
+            num
+        } else if let Some(s) = item.get("id").and_then(|v| v.as_str()) {
+            s.parse::<u64>().unwrap_or(0)
+        } else {
+            continue;
+        };
+
+        let title = item
+            .get("title")
+            .or_else(|| item.get("name"))
+            .or_else(|| item.get("display_title"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("workflow")
+            .to_string();
+
+        let status = item
+            .get("status")
+            .and_then(|v| v.as_str())
+            .unwrap_or("unknown")
+            .to_string();
+
+        let event = item
+            .get("event")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+
+        let head_branch = item
+            .get("head_branch")
+            .or_else(|| item.get("ref"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+
+        let head_sha = item
+            .get("head_sha")
+            .or_else(|| item.get("sha"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+
+        let html_url = item
+            .get("html_url")
+            .or_else(|| item.get("url"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+
+        let created_at = item
+            .get("created_at")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string());
+
+        let updated_at = item
+            .get("updated_at")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string());
+
+        runs.push(ForgeActionRun {
+            id,
+            title,
+            status,
+            event,
+            head_branch,
+            head_sha,
+            html_url,
+            created_at,
+            updated_at,
+        });
+    }
+
+    runs
 }

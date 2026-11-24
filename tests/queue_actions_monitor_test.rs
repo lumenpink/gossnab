@@ -37,7 +37,7 @@ fn test_parse_forgejo_action_runs_json() {
         ]
     });
 
-    let runs = parse_action_runs_json(&raw);
+    let runs: Vec<ForgeActionRun> = parse_action_runs_json(&raw);
     assert_eq!(runs.len(), 2, "deve analisar exatamente 2 runs");
 
     let r1 = &runs[0];
@@ -99,7 +99,8 @@ async fn test_get_queue_endpoint_returns_active_actions_runs() {
     assert_eq!(res.status(), StatusCode::OK);
 
     let body = res.into_body().collect().await.unwrap().to_bytes();
-    let resp: QueueResponse = serde_json::from_slice(&body).expect("deve deserializar QueueResponse");
+    let resp: QueueResponse =
+        serde_json::from_slice(&body).expect("deve deserializar QueueResponse");
 
     assert_eq!(resp.active_jobs_count, 2);
     assert_eq!(resp.queue.len(), 2);

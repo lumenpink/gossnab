@@ -205,11 +205,60 @@ pub async fn get_healthz() -> &'static str {
 )]
 pub async fn get_queue(State(state): State<Arc<AppState>>) -> Json<QueueResponse> {
     let jobs = state.active_jobs.read().unwrap();
-    let queue: Vec<QueueItem> = jobs.values().cloned().collect();
+    let mut queue: Vec<QueueItem> = jobs.values().cloned().collect();
+    queue.sort_by(|a, b| a.app.cmp(&b.app).then_with(|| a.job_id.cmp(&b.job_id)));
     Json(QueueResponse {
         active_jobs_count: queue.len(),
         queue,
     })
+}
+
+pub fn sync_actions_runs_for_repo(
+    state: &Arc<AppState>,
+    info: &crate::forges::RepoForgeInfo,
+    limit: usize,
+) -> Result<usize, String> {
+    let client = crate::forges::ForgeClient::new();
+    let runs = client.fetch_actions_runs(info, limit)?;
+    let app_name = info.repo.clone();
+    let forge_name = info.forge_name().to_string();
+
+    let mut active = state.active_jobs.write().unwrap();
+    let mut updated = 0;
+
+    // Purga do estado quaisquer jobs concluídos desse repo
+    active.retain(|_k, v| {
+        if v.app == app_name {
+            if let Some(r) = runs.iter().find(|r| r.id.to_string() == v.job_id) {
+                return r.status == "waiting" || r.status == "running" || r.status == "in_progress";
+            }
+        }
+        true
+    });
+
+    for run in runs {
+        if run.status == "waiting" || run.status == "running" || run.status == "in_progress" {
+            let job_id = run.id.to_string();
+            active.insert(
+                job_id.clone(),
+                QueueItem {
+                    job_id,
+                    app: app_name.clone(),
+                    forge: forge_name.clone(),
+                    status: run.status,
+                    job: run.title,
+                    commit: if run.head_sha.len() >= 7 {
+                        run.head_sha[..7].to_string()
+                    } else {
+                        run.head_sha
+                    },
+                },
+            );
+            updated += 1;
+        }
+    }
+
+    Ok(updated)
 }
 
 #[utoipa::path(

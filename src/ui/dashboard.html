@@ -193,6 +193,7 @@
         <button class="active" data-kind="">Todos</button>
         <button data-kind="cd">CD Dispatches</button>
         <button data-kind="bump">Bumps &amp; Cascata</button>
+        <button data-kind="queue">Fila de CI/Actions (<span id="queue-count">0</span>)</button>
         <button data-kind="catalog">Catálogo (<span id="cat-count">0</span>)</button>
       </div>
       <div class="filters">
@@ -223,6 +224,24 @@
         </thead>
         <tbody id="rows">
           <tr><td colspan="8" class="empty">Carregando dispatches do Kombinat...</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="queue-section" class="table-wrap" style="display:none;">
+      <table>
+        <thead>
+          <tr>
+            <th>App / Repo</th>
+            <th>Job / Workflow</th>
+            <th>Forge</th>
+            <th>Status</th>
+            <th>Commit</th>
+            <th>ID da Run</th>
+          </tr>
+        </thead>
+        <tbody id="queue-rows">
+          <tr><td colspan="6" class="empty">Carregando fila de CI/Actions...</td></tr>
         </tbody>
       </table>
     </section>
@@ -396,13 +415,54 @@
       }
     }
 
+    async function loadQueue() {
+      const q = document.getElementById('filter-app').value.trim().toLowerCase();
+      try {
+        const res = await fetch('/api/v1/queue');
+        const data = await res.json();
+        const items = (data.queue || []).filter(item =>
+          !q ||
+          (item.app || '').toLowerCase().includes(q) ||
+          (item.job || '').toLowerCase().includes(q) ||
+          (item.commit || '').toLowerCase().includes(q)
+        );
+        document.getElementById('queue-count').textContent = data.active_jobs_count || 0;
+        const tbody = document.getElementById('queue-rows');
+        if (!items.length) {
+          tbody.innerHTML = '<tr><td colspan="6" class="empty">Nenhum job em fila ou execução no momento.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = items.map(item => {
+          const isRun = item.status === 'running' || item.status === 'in_progress';
+          const isWait = item.status === 'waiting' || item.status === 'pending';
+          const stClass = isRun ? 'st-running' : (isWait ? 'st-pending' : 'st-success');
+          return `
+            <tr>
+              <td><strong>${esc(item.app)}</strong></td>
+              <td>${esc(item.job)}</td>
+              <td><span class="badge kind-cd">${esc(item.forge)}</span></td>
+              <td><span class="badge ${stClass}">${esc(item.status)}</span></td>
+              <td><span class="mono">${esc(item.commit || '-')}</span></td>
+              <td><span class="mono">#${esc(item.job_id)}</span></td>
+            </tr>
+          `;
+        }).join('');
+      } catch (err) {
+        document.getElementById('last-sync').textContent = 'Erro ao carregar fila: ' + err.message;
+      }
+    }
+
     function refreshActive() {
       const isCatalog = currentKind === 'catalog';
-      document.getElementById('dispatches-section').style.display = isCatalog ? 'none' : '';
+      const isQueue = currentKind === 'queue';
+      document.getElementById('dispatches-section').style.display = (!isCatalog && !isQueue) ? '' : 'none';
       document.getElementById('catalog-section').style.display = isCatalog ? '' : 'none';
-      document.getElementById('filter-status').style.display = isCatalog ? 'none' : '';
+      document.getElementById('queue-section').style.display = isQueue ? '' : 'none';
+      document.getElementById('filter-status').style.display = (isCatalog || isQueue) ? 'none' : '';
       if (isCatalog) {
         loadCatalog();
+      } else if (isQueue) {
+        loadQueue();
       } else {
         loadDispatches();
       }
@@ -422,6 +482,7 @@
 
     loadCatalog();
     loadDispatches();
+    loadQueue();
     setInterval(refreshActive, 5000);
   </script>
 </body>
