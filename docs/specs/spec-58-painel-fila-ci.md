@@ -13,7 +13,7 @@ A aba `Fila de CI/Actions` atual do dashboard do `gossnab` consome apenas `state
   - *Motivo:* Webhooks podem atrasar ou perder estado em restarts do container `gossnabd`, e não preservam o histórico imediato de `ok`/`falha` visível na página inicial da Gambi.
 
 ### 3. Critérios de Aceite
-- [ ] `GET /api/v1/ci/runs` retorna HTTP 200 com `runs` e contadores (`ok`, `running`, `queued`, `failed`).
-- [ ] `normalize_ci_status` mapeia corretamente para `"ok"`, `"running"`, `"na fila"`, `"falha"`.
-- [ ] `dashboard.html` consome `/api/v1/ci/runs` na aba de Fila de CI exibindo os 4 estados e link para a Gambi.
-- [ ] Testes aprovados (`cd_dashboard_and_logs_test`, `cccp check --strict`).
+- [x] `GET /api/v1/ci/runs` retorna HTTP 200 com `runs` e contadores (`ok`, `running`, `queued`, `failed`).
+- [x] `normalize_ci_status` mapeia corretamente para `"ok"`, `"running"`, `"na fila"`, `"falha"`.
+- [x] `dashboard.html` consome `/api/v1/ci/runs` na aba de Fila de CI exibindo os 4 estados e link para a Gambi.
+- [x] Testes aprovados (`cd_dashboard_and_logs_test`, `cccp check --strict`).
