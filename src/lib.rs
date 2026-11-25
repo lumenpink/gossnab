@@ -44,6 +44,7 @@ use webhooks::WebhookPayload;
         post_sourcehut_webhook,
         post_convergence_reconcile,
         post_dispatch_retry,
+        get_ci_runs,
     ),
     components(
         schemas(
@@ -54,6 +55,8 @@ use webhooks::WebhookPayload;
             DeploymentEvent,
             QueueItem,
             QueueResponse,
+            CiRunEntry,
+            CiRunsResponse,
             AppUpdateResponse,
             CatalogApp,
             CatalogResponse,
@@ -277,6 +280,136 @@ pub async fn get_queue(State(state): State<Arc<AppState>>) -> Json<QueueResponse
         active_jobs_count: queue.len(),
         queue,
     })
+}
+
+/// Normaliza o status/conclusão do Forgejo/GitHub para os 4 rótulos compactos de CI.
+pub fn normalize_ci_status(status: &str, conclusion: Option<&str>) -> &'static str {
+    let st = status.trim().to_ascii_lowercase();
+    let conc = conclusion.unwrap_or("").trim().to_ascii_lowercase();
+    match st.as_str() {
+        "running" | "in_progress" => "running",
+        "waiting" | "queued" | "pending" => "na fila",
+        "failure" | "error" | "cancelled" | "timed_out" | "action_required" => "falha",
+        "success" => "ok",
+        "completed" => match conc.as_str() {
+            "success" | "" => "ok",
+            _ => "falha",
+        },
+        _ => match conc.as_str() {
+            "failure" | "error" | "cancelled" | "timed_out" => "falha",
+            "success" => "ok",
+            _ => "na fila",
+        },
+    }
+}
+
+fn ci_status_priority(label: &str) -> u8 {
+    match label {
+        "running" => 0,
+        "na fila" => 1,
+        "falha" => 2,
+        _ => 3,
+    }
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/ci/runs",
+    responses(
+        (status = 200, description = "Lista compacta de runs de CI (ok, running, na fila, falha)", body = CiRunsResponse)
+    )
+)]
+pub async fn get_ci_runs(State(state): State<Arc<AppState>>) -> Json<CiRunsResponse> {
+    {
+        let cache = state.ci_runs_cache.read().unwrap();
+        if let Some((cached_at, ref payload)) = *cache {
+            if cached_at.elapsed() < std::time::Duration::from_secs(15) {
+                return Json(payload.clone());
+            }
+        }
+    }
+
+    let repos_to_query: Vec<crate::forges::RepoForgeInfo> = if let Some(ref db) = state.db {
+        db.get_all_repos()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|r| r.forge.eq_ignore_ascii_case("gambi") && !r.is_mirror)
+            .map(|r| crate::forges::RepoForgeInfo {
+                provider: crate::forges::ForgeType::Forgejo,
+                host: "gambi.2lp.in".to_string(),
+                owner: r.slug.split('/').next().unwrap_or("lumen").to_string(),
+                repo: r.name,
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+
+    let state_clone = Arc::clone(&state);
+    let resp = tokio::task::spawn_blocking(move || {
+        let client = crate::forges::ForgeClient::new();
+        let mut entries: Vec<CiRunEntry> = Vec::new();
+        for info in repos_to_query {
+            if let Ok(runs) = client.fetch_actions_runs(&info, 3) {
+                for r in runs {
+                    let norm = normalize_ci_status(&r.status, None).to_string();
+                    let short_sha = if r.head_sha.len() >= 7 {
+                        r.head_sha[..7].to_string()
+                    } else {
+                        r.head_sha
+                    };
+                    entries.push(CiRunEntry {
+                        id: r.id,
+                        repo: info.repo.clone(),
+                        title: if r.title.is_empty() {
+                            format!("{} @ {}", info.repo, short_sha)
+                        } else {
+                            r.title
+                        },
+                        status: norm,
+                        commit: short_sha,
+                        html_url: r.html_url,
+                        updated_at: r.updated_at.or(r.created_at).unwrap_or_default(),
+                    });
+                }
+            }
+        }
+
+        entries.sort_by(|a, b| {
+            ci_status_priority(&a.status)
+                .cmp(&ci_status_priority(&b.status))
+                .then_with(|| b.id.cmp(&a.id))
+        });
+        entries.truncate(40);
+
+        let running = entries.iter().filter(|e| e.status == "running").count();
+        let queued = entries.iter().filter(|e| e.status == "na fila").count();
+        let ok = entries.iter().filter(|e| e.status == "ok").count();
+        let failed = entries.iter().filter(|e| e.status == "falha").count();
+
+        let payload = CiRunsResponse {
+            total: entries.len(),
+            running,
+            queued,
+            ok,
+            failed,
+            runs: entries,
+        };
+        let mut cache = state_clone.ci_runs_cache.write().unwrap();
+        *cache = Some((std::time::Instant::now(), payload.clone()));
+        payload
+    })
+    .await
+    .unwrap_or(CiRunsResponse {
+        total: 0,
+        running: 0,
+        queued: 0,
+        ok: 0,
+        failed: 0,
+        runs: Vec::new(),
+    });
+
+    Json(resp)
 }
 
 pub fn sync_actions_runs_for_repo(
@@ -992,6 +1125,7 @@ pub fn app_router_with_state(state: Arc<AppState>) -> Router {
         .route("/", get(get_dashboard_ui))
         .route("/healthz", get(get_healthz))
         .route("/api/v1/queue", get(get_queue))
+        .route("/api/v1/ci/runs", get(get_ci_runs))
         .route("/api/v1/dispatches", get(get_dispatches))
         .route("/api/v1/dispatches/:id", get(get_dispatch_detail))
         .route("/api/v1/dispatches/:id/retry", post(post_dispatch_retry))

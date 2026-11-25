@@ -229,19 +229,24 @@
     </section>
 
     <section id="queue-section" class="table-wrap" style="display:none;">
+      <div style="display:flex;gap:1rem;padding:0.75rem 0.85rem;border-bottom:1px solid var(--border);font-size:0.84rem;color:var(--muted);">
+        <span>Running: <strong id="ci-st-running" style="color:var(--info)">0</strong></span>
+        <span>Na fila: <strong id="ci-st-queued" style="color:var(--warn)">0</strong></span>
+        <span>OK: <strong id="ci-st-ok" style="color:var(--ok)">0</strong></span>
+        <span>Falha: <strong id="ci-st-failed" style="color:var(--err)">0</strong></span>
+      </div>
       <table>
         <thead>
           <tr>
-            <th>App / Repo</th>
-            <th>Job / Workflow</th>
-            <th>Forge</th>
             <th>Status</th>
+            <th>Repositório</th>
+            <th>Execução</th>
             <th>Commit</th>
-            <th>ID da Run</th>
+            <th>Run</th>
           </tr>
         </thead>
         <tbody id="queue-rows">
-          <tr><td colspan="6" class="empty">Carregando fila de CI/Actions...</td></tr>
+          <tr><td colspan="5" class="empty">Carregando fila de CI/Actions...</td></tr>
         </tbody>
       </table>
     </section>
@@ -439,37 +444,45 @@
     async function loadQueue() {
       const q = document.getElementById('filter-app').value.trim().toLowerCase();
       try {
-        const res = await fetch('/api/v1/queue');
+        const res = await fetch('/api/v1/ci/runs');
         const data = await res.json();
-        const items = (data.queue || []).filter(item =>
+        document.getElementById('ci-st-running').textContent = data.running || 0;
+        document.getElementById('ci-st-queued').textContent = data.queued || 0;
+        document.getElementById('ci-st-ok').textContent = data.ok || 0;
+        document.getElementById('ci-st-failed').textContent = data.failed || 0;
+        document.getElementById('queue-count').textContent = (data.running || 0) + (data.queued || 0);
+
+        const items = (data.runs || []).filter(item =>
           !q ||
-          (item.app || '').toLowerCase().includes(q) ||
-          (item.job || '').toLowerCase().includes(q) ||
+          (item.repo || '').toLowerCase().includes(q) ||
+          (item.title || '').toLowerCase().includes(q) ||
           (item.commit || '').toLowerCase().includes(q)
         );
-        document.getElementById('queue-count').textContent = data.active_jobs_count || 0;
         const tbody = document.getElementById('queue-rows');
         if (!items.length) {
-          tbody.innerHTML = '<tr><td colspan="6" class="empty">Nenhum job em fila ou execução no momento.</td></tr>';
+          tbody.innerHTML = '<tr><td colspan="5" class="empty">Nenhuma execução de CI registrada.</td></tr>';
           return;
         }
         tbody.innerHTML = items.map(item => {
-          const isRun = item.status === 'running' || item.status === 'in_progress';
-          const isWait = item.status === 'waiting' || item.status === 'pending';
-          const stClass = isRun ? 'st-running' : (isWait ? 'st-pending' : 'st-success');
+          const st = item.status || 'na fila';
+          const stClass = st === 'running' ? 'st-running'
+            : (st === 'na fila' ? 'st-pending'
+            : (st === 'ok' ? 'st-success' : 'st-failed'));
+          const runLink = item.html_url && item.html_url.startsWith('http')
+            ? `<a href="${esc(item.html_url)}" target="_blank" class="mono" style="color:var(--info);text-decoration:none;">#${esc(item.id)}</a>`
+            : `<span class="mono">#${esc(item.id)}</span>`;
           return `
             <tr>
-              <td><strong>${esc(item.app)}</strong></td>
-              <td>${esc(item.job)}</td>
-              <td><span class="badge kind-cd">${esc(item.forge)}</span></td>
-              <td><span class="badge ${stClass}">${esc(item.status)}</span></td>
+              <td><span class="badge ${stClass}">${esc(st)}</span></td>
+              <td><strong>${esc(item.repo)}</strong></td>
+              <td style="white-space:normal;max-width:480px;">${esc(item.title)}</td>
               <td><span class="mono">${esc(item.commit || '-')}</span></td>
-              <td><span class="mono">#${esc(item.job_id)}</span></td>
+              <td>${runLink}</td>
             </tr>
           `;
         }).join('');
       } catch (err) {
-        document.getElementById('last-sync').textContent = 'Erro ao carregar fila: ' + err.message;
+        document.getElementById('last-sync').textContent = 'Erro ao carregar fila de CI: ' + err.message;
       }
     }
 
