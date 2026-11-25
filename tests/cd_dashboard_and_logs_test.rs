@@ -362,8 +362,14 @@ fn test_normalize_ci_status_labels() {
     assert_eq!(gossnab::normalize_ci_status("queued", None), "na fila");
     assert_eq!(gossnab::normalize_ci_status("failure", None), "falha");
     assert_eq!(gossnab::normalize_ci_status("cancelled", None), "falha");
-    assert_eq!(gossnab::normalize_ci_status("completed", Some("success")), "ok");
-    assert_eq!(gossnab::normalize_ci_status("completed", Some("failure")), "falha");
+    assert_eq!(
+        gossnab::normalize_ci_status("completed", Some("success")),
+        "ok"
+    );
+    assert_eq!(
+        gossnab::normalize_ci_status("completed", Some("failure")),
+        "falha"
+    );
 }
 
 #[tokio::test]
