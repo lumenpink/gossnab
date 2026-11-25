@@ -81,3 +81,65 @@ fn test_filter_unprocessed_packages_for_reconciliation() {
         .iter()
         .any(|p| p.name == "joaju-markdown" && p.version == "0.1.0-dev.51"));
 }
+
+#[test]
+fn test_select_obsolete_nightly_packages_to_purge() {
+    let packages = vec![
+        ForgePackageItem {
+            id: 10,
+            name: "mocambo".to_string(),
+            version: "0.3.0-dev.90".to_string(),
+            pkg_type: "generic".to_string(),
+            html_url: "https://gambi.2lp.in/...".to_string(),
+            created_at: "2026-11-22T00:00:00Z".to_string(),
+        },
+        ForgePackageItem {
+            id: 11,
+            name: "mocambo".to_string(),
+            version: "0.3.0-dev.92".to_string(),
+            pkg_type: "generic".to_string(),
+            html_url: "https://gambi.2lp.in/...".to_string(),
+            created_at: "2026-11-23T00:00:00Z".to_string(),
+        },
+        ForgePackageItem {
+            id: 12,
+            name: "mocambo".to_string(),
+            version: "0.3.0-dev.94".to_string(),
+            pkg_type: "generic".to_string(),
+            html_url: "https://gambi.2lp.in/...".to_string(),
+            created_at: "2026-11-24T00:00:00Z".to_string(),
+        },
+        ForgePackageItem {
+            id: 13,
+            name: "mocambo".to_string(),
+            version: "0.3.0".to_string(),
+            pkg_type: "generic".to_string(),
+            html_url: "https://gambi.2lp.in/...".to_string(),
+            created_at: "2026-11-21T00:00:00Z".to_string(),
+        },
+    ];
+
+    let existing_dispatches = vec![DispatchRecord {
+        id: "disp-ok".to_string(),
+        app: "mocambo".to_string(),
+        version: "0.3.0-dev.94".to_string(),
+        channel: "nightly".to_string(),
+        kind: "cd".to_string(),
+        command: None,
+        status: "success".to_string(),
+        error_message: None,
+        log_output: None,
+        duration_ms: None,
+        created_at: "2026-11-24T01:00:00Z".to_string(),
+        updated_at: "2026-11-24T01:05:00Z".to_string(),
+    }];
+
+    // Mantém as 2 mais recentes (dev.94 e dev.92) e a estável (0.3.0); seleciona apenas dev.90
+    let to_purge = gossnab::convergence::select_obsolete_nightly_packages_to_purge(
+        &packages,
+        &existing_dispatches,
+        2,
+    );
+    assert_eq!(to_purge.len(), 1);
+    assert_eq!(to_purge[0].version, "0.3.0-dev.90");
+}
