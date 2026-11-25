@@ -1027,6 +1027,39 @@ impl ForgeClient {
 
         Ok(items)
     }
+
+    /// Remove uma versão específica de um pacote na forja (GC/retenção de versões nightly obsoletas)
+    pub fn delete_package(
+        &self,
+        host: &str,
+        owner: &str,
+        pkg_type: &str,
+        name: &str,
+        version: &str,
+    ) -> Result<(), String> {
+        let encoded_ver = version.replace('+', "%2B");
+        let api_url = format!(
+            "https://{}/api/v1/packages/{}/{}/{}/{}",
+            host, owner, pkg_type, name, encoded_ver
+        );
+        let mut req = self.agent.delete(&api_url);
+        if let Some(token) = resolve_token_for_host(host, ForgeType::Forgejo) {
+            req = req.header("Authorization", format!("token {}", token));
+        }
+
+        let resp = req
+            .call()
+            .map_err(|e| format!("Falha ao remover pacote {}: {}", api_url, e))?;
+        let status = resp.status().as_u16();
+        if (200..300).contains(&status) || status == 404 {
+            Ok(())
+        } else {
+            Err(format!(
+                "Falha HTTP {} ao remover pacote {}",
+                status, api_url
+            ))
+        }
+    }
 }
 
 pub fn parse_single_issue_json(item: &serde_json::Value) -> Option<ForgeIssue> {

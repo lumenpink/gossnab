@@ -1,5 +1,6 @@
 use crate::forges::{ForgeClient, ForgePackageItem};
 use crate::models::{AppState, DispatchRecord};
+use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
 /// Relatório consolidado da execução de convergência eventual
@@ -45,6 +46,54 @@ pub fn filter_eligible_packages_to_reconcile<'a>(
         .collect()
 }
 
+/// Seleciona versões `nightly` obsoletas de pacotes `generic` para purga na forja.
+/// Mantém intactas versões estáveis, pacotes `cargo` e as `keep_latest` versões `nightly` mais recentes de cada app,
+/// e só seleciona para purga quando o app já possui ao menos 1 dispatch com `status == "success"`.
+pub fn select_obsolete_nightly_packages_to_purge<'a>(
+    packages: &'a [ForgePackageItem],
+    existing_dispatches: &[DispatchRecord],
+    keep_latest: usize,
+) -> Vec<&'a ForgePackageItem> {
+    let apps_with_success: HashSet<&str> = existing_dispatches
+        .iter()
+        .filter(|d| d.status == "success")
+        .map(|d| d.app.as_str())
+        .collect();
+
+    let successful_versions: HashSet<(&str, &str)> = existing_dispatches
+        .iter()
+        .filter(|d| d.status == "success")
+        .map(|d| (d.app.as_str(), d.version.as_str()))
+        .collect();
+
+    let mut by_app: BTreeMap<&str, Vec<&'a ForgePackageItem>> = BTreeMap::new();
+    for pkg in packages {
+        if is_ignored_package_artifact(&pkg.name, &pkg.pkg_type, &pkg.version) {
+            continue;
+        }
+        if !pkg.pkg_type.eq_ignore_ascii_case("generic") {
+            continue;
+        }
+        let is_nightly = pkg.version.contains("dev") || pkg.version.contains("nightly");
+        if !is_nightly || !apps_with_success.contains(pkg.name.as_str()) {
+            continue;
+        }
+        by_app.entry(pkg.name.as_str()).or_default().push(pkg);
+    }
+
+    let mut to_purge = Vec::new();
+    for (app_name, mut items) in by_app {
+        items.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+        for pkg in items.into_iter().skip(keep_latest) {
+            if !successful_versions.contains(&(app_name, pkg.version.as_str())) {
+                to_purge.push(pkg);
+            }
+        }
+    }
+
+    to_purge
+}
+
 /// Executa a rotina de reconciliação eventual consultando pacotes da forja
 pub fn reconcile_forge_packages(
     state: &Arc<AppState>,
@@ -63,7 +112,7 @@ pub fn reconcile_forge_packages(
 
     let eligible = filter_eligible_packages_to_reconcile(&packages, &existing_dispatches);
     let mut dispatches_enqueued = 0;
-    let errors = Vec::new();
+    let mut errors = Vec::new();
 
     for pkg in eligible {
         let channel = if pkg.version.contains("dev") || pkg.version.contains("nightly") {
@@ -101,6 +150,19 @@ pub fn reconcile_forge_packages(
             );
             crate::enqueue_and_spawn_kn(state, &pkg.name, &pkg.version, channel, "cd", kn_args);
             dispatches_enqueued += 1;
+        }
+    }
+
+    let obsolete = select_obsolete_nightly_packages_to_purge(&packages, &existing_dispatches, 2);
+    for pkg in obsolete {
+        if let Err(err) = client.delete_package(host, owner, &pkg.pkg_type, &pkg.name, &pkg.version)
+        {
+            errors.push(err);
+        } else {
+            eprintln!(
+                "★ [CONVERGÊNCIA/GC] Pacote nightly obsoleto removido da forja: {} @ {}",
+                pkg.name, pkg.version
+            );
         }
     }
 
