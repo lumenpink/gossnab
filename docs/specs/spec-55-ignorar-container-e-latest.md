@@ -11,6 +11,6 @@ Quando uma esteira publica uma imagem Docker com tag `latest` na Gambi (ex.: `re
   - *Motivo:* Imagens de container podem eventualmente ter tags de versão semântica ou `nightly` que também não correspondem a artefatos do Generic Packages; o `kn delivery` trata frentes declaradas no `delivery.toml` disparadas pelo pacote `generic`/`cargo`, enquanto o deploy de containers é gerido pela própria esteira/docker.
 
 ### 3. Critérios de Aceite
-- [ ] Webhook do Forgejo ignora evento `package` com `type = "container"` ou `version = "latest"`.
-- [ ] `filter_eligible_packages_to_reconcile` ignora `pkg_type == "container"` e `version == "latest"`.
-- [ ] Testes unitários e de integração aprovados (`webhooks_test`, `convergence_reconcile_test`, `cccp check --strict`).
+- [x] Webhook do Forgejo ignora evento `package` com `type = "container"` ou `version = "latest"`.
+- [x] `filter_eligible_packages_to_reconcile` ignora `pkg_type == "container"` e `version == "latest"`.
+- [x] Testes unitários e de integração aprovados (`webhooks_test`, `convergence_reconcile_test`, `cccp check --strict`).
