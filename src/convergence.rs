@@ -10,6 +10,18 @@ pub struct ConvergenceReport {
     pub errors: Vec<String>,
 }
 
+/// Retorna `true` para artefatos internos de CI, imagens de container ou versões não entregáveis (`latest`, digests `sha256:`).
+pub fn is_ignored_package_artifact(name: &str, pkg_type: &str, version: &str) -> bool {
+    pkg_type.eq_ignore_ascii_case("container")
+        || version.eq_ignore_ascii_case("latest")
+        || version.starts_with("sha256:")
+        || (version.len() == 64 && version.chars().all(|c| c.is_ascii_hexdigit()))
+        || name == "kaniko-cache"
+        || name.starts_with("gost-ci-")
+        || name.starts_with("mirror-")
+        || name.ends_with("-static")
+}
+
 /// Filtra pacotes que ainda não possuem execução com sucesso no histórico de dispatches
 pub fn filter_eligible_packages_to_reconcile<'a>(
     packages: &'a [ForgePackageItem],
@@ -18,14 +30,8 @@ pub fn filter_eligible_packages_to_reconcile<'a>(
     packages
         .iter()
         .filter(|pkg| {
-            // Ignora artefatos internos de CI, camadas intermediárias ou libs estáticas
-            if pkg.name == "kaniko-cache"
-                || pkg.name.starts_with("gost-ci-")
-                || pkg.name.starts_with("mirror-")
-                || pkg.name.ends_with("-static")
-                || pkg.version.starts_with("sha256:")
-                || (pkg.version.len() == 64 && pkg.version.chars().all(|c| c.is_ascii_hexdigit()))
-            {
+            // Ignora artefatos internos de CI, imagens container, tag latest ou libs estáticas
+            if is_ignored_package_artifact(&pkg.name, &pkg.pkg_type, &pkg.version) {
                 return false;
             }
 
