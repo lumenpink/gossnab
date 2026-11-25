@@ -176,3 +176,46 @@ async fn test_forgejo_webhook_generic_package_created_enqueues_staging() {
         body_str
     );
 }
+
+#[tokio::test]
+async fn test_forgejo_webhook_container_latest_is_ignored() {
+    let app = gossnab::app_router();
+
+    let payload = r#"{
+        "action": "published",
+        "repository": {
+            "name": "resenha"
+        },
+        "package": {
+            "name": "resenha",
+            "version": "latest",
+            "package_type": "container"
+        }
+    }"#;
+
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/v1/webhooks/forgejo")
+        .header("content-type", "application/json")
+        .header("x-forgejo-event", "package")
+        .body(Body::from(payload))
+        .unwrap();
+
+    let res = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::ACCEPTED);
+
+    let req_pending = Request::builder()
+        .method("GET")
+        .uri("/api/v1/artifacts/pending-cd")
+        .body(Body::empty())
+        .unwrap();
+
+    let res_pending = app.oneshot(req_pending).await.unwrap();
+    let body = res_pending.into_body().collect().await.unwrap().to_bytes();
+    let body_str = String::from_utf8_lossy(&body);
+    assert!(
+        !body_str.contains("resenha"),
+        "Pacote container latest não deve entrar em pending-cd: {}",
+        body_str
+    );
+}

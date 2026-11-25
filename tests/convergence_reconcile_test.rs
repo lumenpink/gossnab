@@ -36,6 +36,14 @@ fn test_filter_unprocessed_packages_for_reconciliation() {
             html_url: "https://gambi.2lp.in/...".to_string(),
             created_at: "2026-11-23T15:00:00Z".to_string(),
         },
+        ForgePackageItem {
+            id: 5,
+            name: "resenha".to_string(),
+            version: "latest".to_string(),
+            pkg_type: "container".to_string(),
+            html_url: "https://gambi.2lp.in/...".to_string(),
+            created_at: "2026-11-24T23:00:00Z".to_string(),
+        },
     ];
 
     // Simula que a versão 0.1.0-dev.520 do banca já foi despachada com sucesso
