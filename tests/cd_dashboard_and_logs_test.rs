@@ -352,3 +352,57 @@ async fn test_forgejo_webhook_accepts_cargo_package_created() {
     assert_eq!(list[0].app, "joaju-table");
     assert_eq!(list[0].kind, "bump");
 }
+
+#[test]
+fn test_normalize_ci_status_labels() {
+    assert_eq!(gossnab::normalize_ci_status("success", None), "ok");
+    assert_eq!(gossnab::normalize_ci_status("running", None), "running");
+    assert_eq!(gossnab::normalize_ci_status("in_progress", None), "running");
+    assert_eq!(gossnab::normalize_ci_status("waiting", None), "na fila");
+    assert_eq!(gossnab::normalize_ci_status("queued", None), "na fila");
+    assert_eq!(gossnab::normalize_ci_status("failure", None), "falha");
+    assert_eq!(gossnab::normalize_ci_status("cancelled", None), "falha");
+    assert_eq!(gossnab::normalize_ci_status("completed", Some("success")), "ok");
+    assert_eq!(gossnab::normalize_ci_status("completed", Some("failure")), "falha");
+}
+
+#[tokio::test]
+async fn test_ci_runs_endpoint_returns_json_and_dashboard_uses_it() {
+    let app = gossnab::app_router();
+
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri("/api/v1/ci/runs")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let body = res.into_body().collect().await.unwrap().to_bytes();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert!(json.get("runs").is_some());
+    assert!(json.get("running").is_some());
+    assert!(json.get("queued").is_some());
+    assert!(json.get("ok").is_some());
+    assert!(json.get("failed").is_some());
+
+    let res_html = app
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri("/")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res_html.status(), StatusCode::OK);
+    let html_bytes = res_html.into_body().collect().await.unwrap().to_bytes();
+    let html = String::from_utf8_lossy(&html_bytes);
+    assert!(html.contains("/api/v1/ci/runs"));
+    assert!(html.contains("na fila"));
+}
