@@ -15,6 +15,6 @@ Quando um delivery falha e é posteriormente superado por uma versão mais nova,
   - *Motivo:* Purgar sem sucesso prévio poderia apagar a única versão funcionando; manter `keep_latest = 2` preserva margem para rollback rápido e evita acúmulo infinito na Gambi.
 
 ### 3. Critérios de Aceite
-- [ ] `select_obsolete_nightly_packages_to_purge` preserva versões estáveis, preserva as `N` mais recentes e seleciona apenas `nightly` excedentes após sucesso confirmado.
-- [ ] `reconcile_forge_packages` executa a purga dos pacotes selecionados via `ForgeClient::delete_package`.
-- [ ] Testes aprovados (`convergence_reconcile_test`, `cccp check --strict`).
+- [x] `select_obsolete_nightly_packages_to_purge` preserva versões estáveis, preserva as `N` mais recentes e seleciona apenas `nightly` excedentes após sucesso confirmado.
+- [x] `reconcile_forge_packages` executa a purga dos pacotes selecionados via `ForgeClient::delete_package`.
+- [x] Testes aprovados (`convergence_reconcile_test`, `cccp check --strict`).
