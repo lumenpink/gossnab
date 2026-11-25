@@ -67,6 +67,18 @@ paths:
       responses:
         '200':
           description: Ingestão de repositórios no catálogo concluída
+  /api/v1/ci/runs:
+    get:
+      tags:
+      - crate
+      operationId: get_ci_runs
+      responses:
+        '200':
+          description: Lista compacta de runs de CI (ok, running, na fila, falha)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CiRunsResponse'
   /api/v1/convergence/reconcile:
     post:
       tags:
@@ -399,6 +411,62 @@ components:
           items:
             $ref: '#/components/schemas/RepoEntry'
       additionalProperties: false
+    CiRunEntry:
+      type: object
+      required:
+      - id
+      - repo
+      - title
+      - status
+      - commit
+      - html_url
+      - updated_at
+      properties:
+        commit:
+          type: string
+        html_url:
+          type: string
+        id:
+          type: integer
+          format: int64
+          minimum: 0
+        repo:
+          type: string
+        status:
+          type: string
+        title:
+          type: string
+        updated_at:
+          type: string
+    CiRunsResponse:
+      type: object
+      required:
+      - total
+      - running
+      - queued
+      - ok
+      - failed
+      - runs
+      properties:
+        failed:
+          type: integer
+          minimum: 0
+        ok:
+          type: integer
+          minimum: 0
+        queued:
+          type: integer
+          minimum: 0
+        running:
+          type: integer
+          minimum: 0
+        runs:
+          type: array
+          items:
+            $ref: '#/components/schemas/CiRunEntry'
+        total:
+          type: integer
+          minimum: 0
     ConvergenceReport:
       type: object
       description: Relatório consolidado da execução de convergência eventual
@@ -727,4 +795,3 @@ components:
 tags:
 - name: Gossnab
   description: Fonte Única da Verdade de Releases, Artefatos e Fila Integrada
-
