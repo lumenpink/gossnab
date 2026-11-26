@@ -81,6 +81,18 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 }
             });
 
+            // Mantém o cache da fila de CI aquecido em segundo plano (a cada 20s)
+            let ci_state = std::sync::Arc::clone(&state);
+            tokio::spawn(async move {
+                let mut interval = tokio::time::interval(tokio::time::Duration::from_secs(20));
+                loop {
+                    interval.tick().await;
+                    let s = std::sync::Arc::clone(&ci_state);
+                    let _ =
+                        tokio::task::spawn_blocking(move || crate::refresh_ci_runs_cache(&s)).await;
+                }
+            });
+
             axum::serve(listener, crate::app_router_with_state(state)).await?;
         }
     }

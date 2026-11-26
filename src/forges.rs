@@ -364,8 +364,12 @@ impl Default for ForgeClient {
 
 impl ForgeClient {
     pub fn new() -> Self {
+        Self::with_timeout(std::time::Duration::from_secs(10))
+    }
+
+    pub fn with_timeout(timeout: std::time::Duration) -> Self {
         let config = ureq::config::Config::builder()
-            .timeout_global(Some(std::time::Duration::from_secs(10)))
+            .timeout_global(Some(timeout))
             .build();
         let agent = ureq::Agent::new_with_config(config);
         Self { agent }

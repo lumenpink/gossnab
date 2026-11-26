@@ -312,23 +312,97 @@ fn ci_status_priority(label: &str) -> u8 {
     }
 }
 
-#[utoipa::path(
-    get,
-    path = "/api/v1/ci/runs",
-    responses(
-        (status = 200, description = "Lista compacta de runs de CI (ok, running, na fila, falha)", body = CiRunsResponse)
-    )
-)]
-pub async fn get_ci_runs(State(state): State<Arc<AppState>>) -> Json<CiRunsResponse> {
-    {
-        let cache = state.ci_runs_cache.read().unwrap();
-        if let Some((cached_at, ref payload)) = *cache {
-            if cached_at.elapsed() < std::time::Duration::from_secs(15) {
-                return Json(payload.clone());
-            }
-        }
+/// Coleta runs de CI em paralelo (até 10 workers) e ordena por prioridade operacional.
+pub fn collect_ci_runs_parallel<F>(
+    repos: &[crate::forges::RepoForgeInfo],
+    fetch: F,
+) -> CiRunsResponse
+where
+    F: Fn(&crate::forges::RepoForgeInfo) -> Result<Vec<crate::forges::ForgeActionRun>, String>
+        + Sync,
+{
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    if repos.is_empty() {
+        return CiRunsResponse {
+            total: 0,
+            running: 0,
+            queued: 0,
+            ok: 0,
+            failed: 0,
+            runs: Vec::new(),
+        };
     }
 
+    let next_idx = AtomicUsize::new(0);
+    let workers = repos.len().min(10);
+    let mut entries: Vec<CiRunEntry> = std::thread::scope(|s| {
+        let mut handles = Vec::with_capacity(workers);
+        for _ in 0..workers {
+            handles.push(s.spawn(|| {
+                let mut local = Vec::new();
+                loop {
+                    let idx = next_idx.fetch_add(1, Ordering::Relaxed);
+                    let Some(info) = repos.get(idx) else {
+                        break;
+                    };
+                    if let Ok(runs) = fetch(info) {
+                        for r in runs {
+                            let norm = normalize_ci_status(&r.status, None).to_string();
+                            let short_sha = if r.head_sha.len() >= 7 {
+                                r.head_sha[..7].to_string()
+                            } else {
+                                r.head_sha
+                            };
+                            local.push(CiRunEntry {
+                                id: r.id,
+                                repo: info.repo.clone(),
+                                title: if r.title.is_empty() {
+                                    format!("{} @ {}", info.repo, short_sha)
+                                } else {
+                                    r.title
+                                },
+                                status: norm,
+                                commit: short_sha,
+                                html_url: r.html_url,
+                                updated_at: r.updated_at.or(r.created_at).unwrap_or_default(),
+                            });
+                        }
+                    }
+                }
+                local
+            }));
+        }
+        handles
+            .into_iter()
+            .flat_map(|h| h.join().unwrap_or_default())
+            .collect()
+    });
+
+    entries.sort_by(|a, b| {
+        ci_status_priority(&a.status)
+            .cmp(&ci_status_priority(&b.status))
+            .then_with(|| b.id.cmp(&a.id))
+    });
+    entries.truncate(40);
+
+    let running = entries.iter().filter(|e| e.status == "running").count();
+    let queued = entries.iter().filter(|e| e.status == "na fila").count();
+    let ok = entries.iter().filter(|e| e.status == "ok").count();
+    let failed = entries.iter().filter(|e| e.status == "falha").count();
+
+    CiRunsResponse {
+        total: entries.len(),
+        running,
+        queued,
+        ok,
+        failed,
+        runs: entries,
+    }
+}
+
+/// Atualiza o cache de runs de CI consultando a forja em paralelo.
+pub fn refresh_ci_runs_cache(state: &Arc<AppState>) -> CiRunsResponse {
     let repos_to_query: Vec<crate::forges::RepoForgeInfo> = if let Some(ref db) = state.db {
         db.get_all_repos()
             .unwrap_or_default()
@@ -345,69 +419,60 @@ pub async fn get_ci_runs(State(state): State<Arc<AppState>>) -> Json<CiRunsRespo
         Vec::new()
     };
 
-    let state_clone = Arc::clone(&state);
-    let resp = tokio::task::spawn_blocking(move || {
-        let client = crate::forges::ForgeClient::new();
-        let mut entries: Vec<CiRunEntry> = Vec::new();
-        for info in repos_to_query {
-            if let Ok(runs) = client.fetch_actions_runs(&info, 3) {
-                for r in runs {
-                    let norm = normalize_ci_status(&r.status, None).to_string();
-                    let short_sha = if r.head_sha.len() >= 7 {
-                        r.head_sha[..7].to_string()
-                    } else {
-                        r.head_sha
-                    };
-                    entries.push(CiRunEntry {
-                        id: r.id,
-                        repo: info.repo.clone(),
-                        title: if r.title.is_empty() {
-                            format!("{} @ {}", info.repo, short_sha)
-                        } else {
-                            r.title
-                        },
-                        status: norm,
-                        commit: short_sha,
-                        html_url: r.html_url,
-                        updated_at: r.updated_at.or(r.created_at).unwrap_or_default(),
-                    });
-                }
-            }
+    let client = crate::forges::ForgeClient::with_timeout(std::time::Duration::from_secs(4));
+    let payload =
+        collect_ci_runs_parallel(&repos_to_query, |info| client.fetch_actions_runs(info, 3));
+
+    let mut cache = state.ci_runs_cache.write().unwrap();
+    *cache = Some((std::time::Instant::now(), payload.clone()));
+    payload
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/ci/runs",
+    responses(
+        (status = 200, description = "Lista compacta de runs de CI (ok, running, na fila, falha)", body = CiRunsResponse)
+    )
+)]
+pub async fn get_ci_runs(State(state): State<Arc<AppState>>) -> Json<CiRunsResponse> {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static REFRESHING: AtomicBool = AtomicBool::new(false);
+
+    let cached_payload = {
+        let cache = state.ci_runs_cache.read().unwrap();
+        cache
+            .as_ref()
+            .map(|(cached_at, payload)| (cached_at.elapsed(), payload.clone()))
+    };
+
+    if let Some((elapsed, payload)) = cached_payload {
+        if elapsed >= std::time::Duration::from_secs(15)
+            && REFRESHING
+                .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+                .is_ok()
+        {
+            let state_clone = Arc::clone(&state);
+            tokio::spawn(async move {
+                let _ =
+                    tokio::task::spawn_blocking(move || refresh_ci_runs_cache(&state_clone)).await;
+                REFRESHING.store(false, Ordering::Release);
+            });
         }
+        return Json(payload);
+    }
 
-        entries.sort_by(|a, b| {
-            ci_status_priority(&a.status)
-                .cmp(&ci_status_priority(&b.status))
-                .then_with(|| b.id.cmp(&a.id))
+    let state_clone = Arc::clone(&state);
+    let resp = tokio::task::spawn_blocking(move || refresh_ci_runs_cache(&state_clone))
+        .await
+        .unwrap_or(CiRunsResponse {
+            total: 0,
+            running: 0,
+            queued: 0,
+            ok: 0,
+            failed: 0,
+            runs: Vec::new(),
         });
-        entries.truncate(40);
-
-        let running = entries.iter().filter(|e| e.status == "running").count();
-        let queued = entries.iter().filter(|e| e.status == "na fila").count();
-        let ok = entries.iter().filter(|e| e.status == "ok").count();
-        let failed = entries.iter().filter(|e| e.status == "falha").count();
-
-        let payload = CiRunsResponse {
-            total: entries.len(),
-            running,
-            queued,
-            ok,
-            failed,
-            runs: entries,
-        };
-        let mut cache = state_clone.ci_runs_cache.write().unwrap();
-        *cache = Some((std::time::Instant::now(), payload.clone()));
-        payload
-    })
-    .await
-    .unwrap_or(CiRunsResponse {
-        total: 0,
-        running: 0,
-        queued: 0,
-        ok: 0,
-        failed: 0,
-        runs: Vec::new(),
-    });
 
     Json(resp)
 }

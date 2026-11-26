@@ -412,3 +412,58 @@ async fn test_ci_runs_endpoint_returns_json_and_dashboard_uses_it() {
     assert!(html.contains("/api/v1/ci/runs"));
     assert!(html.contains("na fila"));
 }
+
+#[test]
+fn test_collect_ci_runs_parallel_aggregates_and_sorts() {
+    let repos = vec![
+        gossnab::forges::RepoForgeInfo {
+            provider: gossnab::forges::ForgeType::Forgejo,
+            host: "gambi.2lp.in".to_string(),
+            owner: "lumen".to_string(),
+            repo: "kombinat".to_string(),
+        },
+        gossnab::forges::RepoForgeInfo {
+            provider: gossnab::forges::ForgeType::Forgejo,
+            host: "gambi.2lp.in".to_string(),
+            owner: "lumen".to_string(),
+            repo: "lauda".to_string(),
+        },
+        gossnab::forges::RepoForgeInfo {
+            provider: gossnab::forges::ForgeType::Forgejo,
+            host: "gambi.2lp.in".to_string(),
+            owner: "lumen".to_string(),
+            repo: "banca".to_string(),
+        },
+    ];
+
+    let resp = gossnab::collect_ci_runs_parallel(&repos, |info| {
+        let (id, status) = match info.repo.as_str() {
+            "kombinat" => (2535, "waiting"),
+            "lauda" => (2537, "running"),
+            _ => (2536, "success"),
+        };
+        Ok(vec![gossnab::forges::ForgeActionRun {
+            id,
+            title: format!("run {}", info.repo),
+            status: status.to_string(),
+            event: "push".to_string(),
+            head_branch: "main".to_string(),
+            head_sha: "abcdef123456".to_string(),
+            html_url: format!(
+                "https://gambi.2lp.in/lumen/{}/actions/runs/{}",
+                info.repo, id
+            ),
+            created_at: None,
+            updated_at: None,
+        }])
+    });
+
+    assert_eq!(resp.total, 3);
+    assert_eq!(resp.running, 1);
+    assert_eq!(resp.queued, 1);
+    assert_eq!(resp.ok, 1);
+    assert_eq!(resp.failed, 0);
+    assert_eq!(resp.runs[0].repo, "lauda");
+    assert_eq!(resp.runs[1].repo, "kombinat");
+    assert_eq!(resp.runs[2].repo, "banca");
+}
