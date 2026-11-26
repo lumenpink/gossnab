@@ -437,8 +437,33 @@ fn test_collect_ci_runs_parallel_aggregates_and_sorts() {
     ];
 
     let resp = gossnab::collect_ci_runs_parallel(&repos, |info| {
+        if info.repo == "kombinat" {
+            return Ok(vec![
+                gossnab::forges::ForgeActionRun {
+                    id: 2534,
+                    title: "old failed run".to_string(),
+                    status: "failure".to_string(),
+                    event: "push".to_string(),
+                    head_branch: "main".to_string(),
+                    head_sha: "111111111111".to_string(),
+                    html_url: "https://gambi.2lp.in/lumen/kombinat/actions/runs/2534".to_string(),
+                    created_at: None,
+                    updated_at: None,
+                },
+                gossnab::forges::ForgeActionRun {
+                    id: 2535,
+                    title: "run kombinat".to_string(),
+                    status: "waiting".to_string(),
+                    event: "push".to_string(),
+                    head_branch: "main".to_string(),
+                    head_sha: "abcdef123456".to_string(),
+                    html_url: "https://gambi.2lp.in/lumen/kombinat/actions/runs/2535".to_string(),
+                    created_at: None,
+                    updated_at: None,
+                },
+            ]);
+        }
         let (id, status) = match info.repo.as_str() {
-            "kombinat" => (2535, "waiting"),
             "lauda" => (2537, "running"),
             _ => (2536, "success"),
         };

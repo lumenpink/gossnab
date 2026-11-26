@@ -346,28 +346,29 @@ where
                     let Some(info) = repos.get(idx) else {
                         break;
                     };
-                    if let Ok(runs) = fetch(info) {
-                        for r in runs {
-                            let norm = normalize_ci_status(&r.status, None).to_string();
-                            let short_sha = if r.head_sha.len() >= 7 {
-                                r.head_sha[..7].to_string()
+                    if let Some(r) = fetch(info)
+                        .ok()
+                        .and_then(|runs| runs.into_iter().max_by_key(|r| r.id))
+                    {
+                        let norm = normalize_ci_status(&r.status, None).to_string();
+                        let short_sha = if r.head_sha.len() >= 7 {
+                            r.head_sha[..7].to_string()
+                        } else {
+                            r.head_sha
+                        };
+                        local.push(CiRunEntry {
+                            id: r.id,
+                            repo: info.repo.clone(),
+                            title: if r.title.is_empty() {
+                                format!("{} @ {}", info.repo, short_sha)
                             } else {
-                                r.head_sha
-                            };
-                            local.push(CiRunEntry {
-                                id: r.id,
-                                repo: info.repo.clone(),
-                                title: if r.title.is_empty() {
-                                    format!("{} @ {}", info.repo, short_sha)
-                                } else {
-                                    r.title
-                                },
-                                status: norm,
-                                commit: short_sha,
-                                html_url: r.html_url,
-                                updated_at: r.updated_at.or(r.created_at).unwrap_or_default(),
-                            });
-                        }
+                                r.title
+                            },
+                            status: norm,
+                            commit: short_sha,
+                            html_url: r.html_url,
+                            updated_at: r.updated_at.or(r.created_at).unwrap_or_default(),
+                        });
                     }
                 }
                 local
@@ -384,7 +385,7 @@ where
             .cmp(&ci_status_priority(&b.status))
             .then_with(|| b.id.cmp(&a.id))
     });
-    entries.truncate(40);
+    entries.truncate(100);
 
     let running = entries.iter().filter(|e| e.status == "running").count();
     let queued = entries.iter().filter(|e| e.status == "na fila").count();
