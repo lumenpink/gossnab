@@ -143,3 +143,72 @@ fn test_select_obsolete_nightly_packages_to_purge() {
     assert_eq!(to_purge.len(), 1);
     assert_eq!(to_purge[0].version, "0.3.0-dev.90");
 }
+
+#[test]
+fn test_filter_eligible_skips_obsolete_nightlies_and_repeated_failures() {
+    let packages = vec![
+        ForgePackageItem {
+            id: 10,
+            name: "lauda".to_string(),
+            version: "0.6.0-dev.211".to_string(),
+            pkg_type: "generic".to_string(),
+            html_url: "https://gambi.2lp.in/...".to_string(),
+            created_at: "2026-11-25T00:00:00Z".to_string(),
+        },
+        ForgePackageItem {
+            id: 11,
+            name: "lauda".to_string(),
+            version: "0.6.0-dev.215".to_string(),
+            pkg_type: "generic".to_string(),
+            html_url: "https://gambi.2lp.in/...".to_string(),
+            created_at: "2026-11-25T01:00:00Z".to_string(),
+        },
+        ForgePackageItem {
+            id: 12,
+            name: "lauda".to_string(),
+            version: "0.6.0-dev.229".to_string(),
+            pkg_type: "generic".to_string(),
+            html_url: "https://gambi.2lp.in/...".to_string(),
+            created_at: "2026-11-26T00:00:00Z".to_string(),
+        },
+        ForgePackageItem {
+            id: 13,
+            name: "mocambo".to_string(),
+            version: "0.3.0-dev.94".to_string(),
+            pkg_type: "generic".to_string(),
+            html_url: "https://gambi.2lp.in/...".to_string(),
+            created_at: "2026-11-26T00:00:00Z".to_string(),
+        },
+    ];
+
+    let mk_fail = |id: &str, app: &str, ver: &str| DispatchRecord {
+        id: id.to_string(),
+        app: app.to_string(),
+        version: ver.to_string(),
+        channel: "nightly".to_string(),
+        kind: "cd".to_string(),
+        command: None,
+        status: "failed".to_string(),
+        error_message: None,
+        log_output: None,
+        duration_ms: None,
+        created_at: "2026-11-27T00:00:00Z".to_string(),
+        updated_at: "2026-11-27T00:01:00Z".to_string(),
+    };
+
+    let existing_dispatches = vec![
+        mk_fail("f1", "lauda", "0.6.0-dev.229"),
+        mk_fail("f2", "lauda", "0.6.0-dev.229"),
+        mk_fail("f3", "lauda", "0.6.0-dev.229"),
+        mk_fail("f4", "mocambo", "0.3.0-dev.94"),
+    ];
+
+    let eligible = gossnab::convergence::filter_eligible_packages_to_reconcile(
+        &packages,
+        &existing_dispatches,
+    );
+
+    assert_eq!(eligible.len(), 1);
+    assert_eq!(eligible[0].name, "mocambo");
+    assert_eq!(eligible[0].version, "0.3.0-dev.94");
+}

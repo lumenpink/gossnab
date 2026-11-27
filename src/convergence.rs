@@ -23,11 +23,36 @@ pub fn is_ignored_package_artifact(name: &str, pkg_type: &str, version: &str) ->
         || name.ends_with("-static")
 }
 
-/// Filtra pacotes que ainda não possuem execução com sucesso no histórico de dispatches
+/// Filtra pacotes que ainda não possuem execução com sucesso no histórico de dispatches,
+/// ignorando nightlies superadas por builds mais novos e versões com >= 3 falhas.
 pub fn filter_eligible_packages_to_reconcile<'a>(
     packages: &'a [ForgePackageItem],
     existing_dispatches: &[DispatchRecord],
 ) -> Vec<&'a ForgePackageItem> {
+    let mut latest_nightly_id: BTreeMap<&str, u64> = BTreeMap::new();
+    for pkg in packages {
+        if is_ignored_package_artifact(&pkg.name, &pkg.pkg_type, &pkg.version) {
+            continue;
+        }
+        let is_nightly = pkg.version.contains("dev") || pkg.version.contains("nightly");
+        if is_nightly {
+            let entry = latest_nightly_id.entry(pkg.name.as_str()).or_insert(0);
+            if pkg.id > *entry {
+                *entry = pkg.id;
+            }
+        }
+    }
+
+    let mut fail_counts: std::collections::HashMap<(&str, &str), usize> =
+        std::collections::HashMap::new();
+    for d in existing_dispatches {
+        if d.status == "failed" {
+            *fail_counts
+                .entry((d.app.as_str(), d.version.as_str()))
+                .or_insert(0) += 1;
+        }
+    }
+
     packages
         .iter()
         .filter(|pkg| {
@@ -40,8 +65,26 @@ pub fn filter_eligible_packages_to_reconcile<'a>(
             let already_successful = existing_dispatches
                 .iter()
                 .any(|d| d.app == pkg.name && d.version == pkg.version && d.status == "success");
+            if already_successful {
+                return false;
+            }
 
-            !already_successful
+            // Evita loop infinito em pacotes quebrados/incompletos
+            if fail_counts
+                .get(&(pkg.name.as_str(), pkg.version.as_str()))
+                .copied()
+                .unwrap_or(0)
+                >= 3
+            {
+                return false;
+            }
+
+            // Ignora nightlies obsoletas quando há outra nightly mais recente do mesmo app
+            let is_nightly = pkg.version.contains("dev") || pkg.version.contains("nightly");
+            !(is_nightly
+                && latest_nightly_id
+                    .get(pkg.name.as_str())
+                    .is_some_and(|&max_id| pkg.id < max_id))
         })
         .collect()
 }
