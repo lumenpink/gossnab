@@ -1074,8 +1074,8 @@ pub async fn post_forgejo_webhook(
             crate::catalog::build_kn_dispatch_args(&workspace_task, &app, &version, &channel);
         enqueue_and_spawn_kn(&state, &app, &version, &channel, "cd", kn_args);
 
-        // 3. Ferramentas base do gost-ci (cccp, lunokhod, gossnab) -> rebuild gost-ci (estáveis e nightly/dev)
-        if matches!(app.as_str(), "cccp" | "lunokhod" | "gossnab") {
+        // 3. Ferramentas base do gost-ci (cccp, lunokhod, gossnab, kombinat) -> rebuild gost-ci / gossnab
+        if should_trigger_ci_image_cascade(&app) {
             enqueue_and_spawn_kn(
                 &state,
                 &app,
@@ -1173,6 +1173,11 @@ pub async fn post_convergence_reconcile(
     let report = convergence::reconcile_forge_packages(&state, "gambi.2lp.in", "lumen")
         .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))?;
     Ok(Json(report))
+}
+
+/// Indica se o pacote publicado deve disparar cascata `ci-image` (`gost-ci` / `gossnab`).
+pub fn should_trigger_ci_image_cascade(app: &str) -> bool {
+    matches!(app, "cccp" | "lunokhod" | "gossnab" | "kombinat")
 }
 
 pub fn app_router() -> Router {

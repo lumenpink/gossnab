@@ -219,3 +219,11 @@ async fn test_forgejo_webhook_container_latest_is_ignored() {
         body_str
     );
 }
+
+#[test]
+fn test_kombinat_triggers_ci_image_cascade() {
+    assert!(gossnab::should_trigger_ci_image_cascade("kombinat"));
+    assert!(gossnab::should_trigger_ci_image_cascade("cccp"));
+    assert!(gossnab::should_trigger_ci_image_cascade("gossnab"));
+    assert!(!gossnab::should_trigger_ci_image_cascade("lauda"));
+}

@@ -63,3 +63,21 @@ jobs:
           echo "$GAMBI_TOKEN" | docker login -u lumen --password-stdin gambi.2lp.in
           docker push gambi.2lp.in/lumen/gossnab:latest
 
+      - name: "Publish Release Marker to Trigger Self-Hosted Stack CD"
+        if: env.GAMBI_TOKEN != ''
+        env:
+          GAMBI_TOKEN: ${{ secrets.GAMBI_2LP_IN_TOKEN || secrets.GIT_2LP_TOKEN }}
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF#refs/tags/v}"
+          else
+            BASE_VER=$(head -n 1 VERSION 2>/dev/null | cut -d'+' -f1 | tr -d ' \r\n' || echo "0.1.0-dev")
+            GIT_SHA=$(git rev-parse --short HEAD)
+            DATE_STAMP=$(date -u +%Y%m%d)
+            VERSION="${BASE_VER}+${DATE_STAMP}.${GIT_SHA}"
+          fi
+          printf '{"app":"gossnab","version":"%s","image":"gambi.2lp.in/lumen/gossnab:latest","sha":"%s"}\n' "$VERSION" "${{ github.sha }}" > release.json
+          curl -fsSL -X PUT -H "Authorization: token ${GAMBI_TOKEN}" \
+            --upload-file release.json \
+            "https://gambi.2lp.in/api/packages/lumen/generic/gossnab/${VERSION}/release.json"
+
