@@ -451,7 +451,10 @@ fn write_stack_files(root: &Path, opts: &ScaffoldOptions, desc: &str) -> Result<
             fs::create_dir_all(&pkg_dir).map_err(|e| e.to_string())?;
             fs::write(
                 pkg_dir.join("__init__.py"),
-                format!("\"\"\"{}.\"\"\"\n\n__version__ = \"0.1.0-dev.1\"\n", opts.name),
+                format!(
+                    "\"\"\"{}.\"\"\"\n\n__version__ = \"0.1.0-dev.1\"\n",
+                    opts.name
+                ),
             )
             .map_err(|e| e.to_string())?;
         }
@@ -475,7 +478,7 @@ fn write_stack_files(root: &Path, opts: &ScaffoldOptions, desc: &str) -> Result<
             fs::create_dir_all(&src_dir).map_err(|e| e.to_string())?;
             fs::write(
                 src_dir.join("index.ts"),
-                format!("export const VERSION = \"0.1.0-dev.1\";\n"),
+                "export const VERSION = \"0.1.0-dev.1\";\n",
             )
             .map_err(|e| e.to_string())?;
         }
@@ -579,7 +582,11 @@ pub fn cmd_new(opts: &ScaffoldOptions) -> Result<(), String> {
         run_cccp_step(&path, &["gost", "assemble"], "cccp gost assemble");
     }
     if opts.install_hooks {
-        run_cccp_step(&path, &["hook", "--install", "--force"], "cccp hook --install");
+        run_cccp_step(
+            &path,
+            &["hook", "--install", "--force"],
+            "cccp hook --install",
+        );
     }
 
     println!(

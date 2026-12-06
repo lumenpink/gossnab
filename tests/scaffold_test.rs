@@ -26,8 +26,14 @@ fn test_scaffold_repository_gost_v3_rust_anatomy() {
     assert_eq!(path, target);
 
     // 1. Ausência estrita de legado (.rules/ e GOSTVER)
-    assert!(!target.join(".rules").exists(), ".rules legado não deve existir");
-    assert!(!target.join("GOSTVER").exists(), "GOSTVER legado não deve existir");
+    assert!(
+        !target.join(".rules").exists(),
+        ".rules legado não deve existir"
+    );
+    assert!(
+        !target.join("GOSTVER").exists(),
+        "GOSTVER legado não deve existir"
+    );
 
     // 2. Presença dos artefatos GOST v3 e Lilya 2.2.0
     for rel in [
@@ -53,7 +59,10 @@ fn test_scaffold_repository_gost_v3_rust_anatomy() {
 
     // 3. Validar .gost/profile.toml (chaves na raiz, sem [profile])
     let prof_raw = std::fs::read_to_string(target.join(".gost/profile.toml")).unwrap();
-    assert!(!prof_raw.contains("[profile]"), "não deve conter seção [profile]");
+    assert!(
+        !prof_raw.contains("[profile]"),
+        "não deve conter seção [profile]"
+    );
     let prof_toml: toml::Value = toml::from_str(&prof_raw).expect("profile.toml válido");
     assert_eq!(
         prof_toml.get("url").and_then(|v| v.as_str()),
@@ -73,7 +82,10 @@ fn test_scaffold_repository_gost_v3_rust_anatomy() {
     // 4. Validar .gost/metadata.json
     let meta_raw = std::fs::read_to_string(target.join(".gost/metadata.json")).unwrap();
     let meta: serde_json::Value = serde_json::from_str(&meta_raw).expect("metadata.json válido");
-    assert_eq!(meta.get("schema_version").and_then(|v| v.as_str()), Some("1.0.0"));
+    assert_eq!(
+        meta.get("schema_version").and_then(|v| v.as_str()),
+        Some("1.0.0")
+    );
     assert_eq!(meta.get("slug").and_then(|v| v.as_str()), Some("meu-app"));
     assert_eq!(meta.get("site_type").and_then(|v| v.as_str()), Some("app"));
     assert!(meta.get("tags").and_then(|v| v.as_array()).is_some());
@@ -247,7 +259,10 @@ fn test_mutation_scaffold_rejects_non_empty_dir() {
         install_hooks: false,
         ..Default::default()
     });
-    assert!(res.is_err(), "deve falhar quando diretório destino não está vazio");
+    assert!(
+        res.is_err(),
+        "deve falhar quando diretório destino não está vazio"
+    );
 }
 
 #[test]
