@@ -599,6 +599,74 @@ impl ForgeClient {
         parse_single_issue_json(&body).ok_or_else(|| "Failed to parse issue details".to_string())
     }
 
+    pub fn create_repository(
+        &self,
+        host: &str,
+        provider: ForgeType,
+        owner: &str,
+        name: &str,
+        description: &str,
+        private: bool,
+    ) -> Result<String, String> {
+        let token = resolve_token_for_host(host, provider).ok_or_else(|| {
+            format!(
+                "Authentication token required to create repository on {}",
+                host
+            )
+        })?;
+
+        let api_url = match provider {
+            ForgeType::Codeberg | ForgeType::Tildegit | ForgeType::Forgejo => {
+                format!("https://{}/api/v1/user/repos", host)
+            }
+            ForgeType::GitHub => "https://api.github.com/user/repos".to_string(),
+            ForgeType::GitLab => format!("https://{}/api/v4/projects", host),
+        };
+
+        let payload = build_create_repo_payload(name, description, private);
+
+        let mut req = self
+            .agent
+            .post(&api_url)
+            .header("User-Agent", "gossnab/1.0.0")
+            .header("Accept", "application/json")
+            .header("Content-Type", "application/json");
+
+        match provider {
+            ForgeType::Codeberg | ForgeType::Tildegit | ForgeType::Forgejo => {
+                req = req.header("Authorization", &format!("token {}", token));
+            }
+            ForgeType::GitHub => {
+                req = req.header("Authorization", &format!("Bearer {}", token));
+            }
+            ForgeType::GitLab => {
+                req = req.header("PRIVATE-TOKEN", &token);
+            }
+        }
+
+        let resp = req.send_json(payload).map_err(|e| {
+            format!(
+                "Failed to create repository '{}/{}' on {}: {}",
+                owner, name, host, e
+            )
+        })?;
+
+        let body: serde_json::Value = resp
+            .into_body()
+            .read_json()
+            .map_err(|e| format!("Failed to parse repository creation response: {}", e))?;
+
+        let ssh_url = body
+            .get("ssh_url")
+            .or_else(|| body.get("ssh_url_to_repo"))
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.trim().is_empty())
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| build_ssh_remote_url(host, owner, name));
+
+        Ok(ssh_url)
+    }
+
     pub fn create_issue(
         &self,
         info: &RepoForgeInfo,
@@ -1212,6 +1280,23 @@ pub fn parse_single_issue_json(item: &serde_json::Value) -> Option<ForgeIssue> {
         closed_at,
         comments: Vec::new(),
     })
+}
+
+pub fn build_create_repo_payload(
+    name: &str,
+    description: &str,
+    private: bool,
+) -> serde_json::Value {
+    serde_json::json!({
+        "name": name,
+        "description": description,
+        "private": private,
+        "auto_init": false,
+    })
+}
+
+pub fn build_ssh_remote_url(host: &str, owner: &str, name: &str) -> String {
+    format!("git@{}:{}/{}.git", host, owner, name)
 }
 
 pub fn build_create_issue_payload(

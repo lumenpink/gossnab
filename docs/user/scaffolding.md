@@ -30,6 +30,8 @@ gossnab new meu-app --no-assemble --no-hooks
 | `--owner` | `lumen` | Proprietária na forja primária (`gambi.2lp.in`) para `.cccprc` |
 | `--no-assemble` | `false` | Não acionar `cccp gost assemble` após gerar a anatomia |
 | `--no-hooks` | `false` | Não acionar `cccp hook --install --force` após gerar a anatomia |
+| `--remote` | `false` | Executar Protocolo do Dia Zero remoto (criar repo na Gambi, configurar `origin` SSH, abrir Ticket #1, registrar no catálogo SSOT e cadastrar webhook) |
+| `--private` | `false` | Criar o repositório remoto como privado (usado em conjunto com `--remote`) |
 
 ## Anatomia Gerada (GOST v3 + Lilya 2.2.0)
 

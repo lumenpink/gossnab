@@ -26,6 +26,9 @@ pub struct ScaffoldOptions {
     pub owner: Option<String>,
     pub run_assemble: bool,
     pub install_hooks: bool,
+    pub remote: bool,
+    pub private: bool,
+    pub server_url: Option<String>,
 }
 
 impl Default for ScaffoldOptions {
@@ -42,6 +45,9 @@ impl Default for ScaffoldOptions {
             owner: Some(DEFAULT_OWNER.to_string()),
             run_assemble: true,
             install_hooks: true,
+            remote: false,
+            private: false,
+            server_url: None,
         }
     }
 }
@@ -569,6 +575,127 @@ fn run_cccp_step(root: &Path, args: &[&str], label: &str) {
     }
 }
 
+/// Configura ou atualiza o remote `origin` de forma idempotente em um repositório Git local.
+pub fn configure_git_origin(root: &Path, ssh_url: &str) -> Result<(), String> {
+    let check = Command::new("git")
+        .args(["remote", "get-url", "origin"])
+        .current_dir(root)
+        .output()
+        .map_err(|e| format!("Falha ao verificar remote origin: {}", e))?;
+
+    let args = if check.status.success() {
+        ["remote", "set-url", "origin", ssh_url]
+    } else {
+        ["remote", "add", "origin", ssh_url]
+    };
+
+    let status = Command::new("git")
+        .args(args)
+        .current_dir(root)
+        .status()
+        .map_err(|e| format!("Falha ao configurar remote origin '{}': {}", ssh_url, e))?;
+
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("git remote {:?} retornou erro", args))
+    }
+}
+
+/// Executa o Protocolo do Dia Zero remoto (criação na Gambi, origin SSH, Ticket #1, catálogo SSOT e webhook).
+pub fn provision_remote_day_zero(root: &Path, opts: &ScaffoldOptions) -> Result<(), String> {
+    use crate::forges::{ForgeClient, ForgeType, RepoForgeInfo};
+
+    let owner = opts
+        .owner
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or(DEFAULT_OWNER);
+    let desc = opts
+        .desc
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or("Componente do ecossistema Lumen Pink em conformidade com a norma GOST.");
+
+    let client = ForgeClient::new();
+    let ssh_url = client.create_repository(
+        DEFAULT_FORGE_DOMAIN,
+        ForgeType::Forgejo,
+        owner,
+        &opts.name,
+        desc,
+        opts.private,
+    )?;
+    println!(
+        "  ✓ Repositório remoto criado em {}: {}",
+        DEFAULT_FORGE_DOMAIN, ssh_url
+    );
+
+    configure_git_origin(root, &ssh_url)?;
+    println!("  ✓ Remote 'origin' configurado: {}", ssh_url);
+
+    let forge_info = RepoForgeInfo::new(
+        ForgeType::Forgejo,
+        DEFAULT_FORGE_DOMAIN.to_string(),
+        owner.to_string(),
+        opts.name.clone(),
+    );
+    let genesis_issue = client.create_issue(
+        &forge_info,
+        "chore(init): constituir anatomia inicial e genese do repositorio",
+        "Ticket de genese (Protocolo do Dia Zero - GOSPLAN) criado automaticamente pelo `gossnab new --remote`.",
+        &[],
+    )?;
+    println!(
+        "  ✓ Ticket #{} de gênese criado: {}",
+        genesis_issue.number, genesis_issue.html_url
+    );
+
+    if let Ok(server_url) = crate::config::resolve_server_url(opts.server_url.as_deref()) {
+        let entry = crate::models::RepoEntry {
+            name: opts.name.clone(),
+            forge: "gambi".to_string(),
+            slug: format!("{}/{}", owner, opts.name),
+            aliases: vec![format!("gambi:{}/{}", owner, opts.name)],
+            description: desc.to_string(),
+            topics: vec![],
+            license: opts.license.clone(),
+            website: "".to_string(),
+            is_upstream: true,
+            is_mirror: false,
+            open_tickets: Some(1),
+            ci_status: vec![],
+            canonical_url: Some(ssh_url.clone()),
+            server_host: Some(DEFAULT_FORGE_DOMAIN.to_string()),
+        };
+        let ingest_url = format!("{}/api/v1/catalog/ingest", server_url.trim_end_matches('/'));
+        match ureq::post(&ingest_url).send_json(vec![entry]) {
+            Ok(resp) if resp.status() == 200 || resp.status() == 201 => {
+                println!("  ✓ Catálogo SSOT Gossnab atualizado ({})", server_url);
+            }
+            Ok(resp) => {
+                eprintln!(
+                    "  ! Aviso: catálogo Gossnab retornou HTTP {}",
+                    resp.status()
+                );
+            }
+            Err(e) => {
+                eprintln!("  ! Aviso: falha ao registrar no catálogo Gossnab: {}", e);
+            }
+        }
+    } else {
+        eprintln!(
+            "  ! Aviso: servidor Gossnab não configurado; pulando registro no catálogo e webhook."
+        );
+    }
+
+    if crate::config::resolve_server_url(opts.server_url.as_deref()).is_ok() {
+        crate::hooks::cmd_hook_register(root, None, None, opts.server_url.as_deref())?;
+    }
+
+    Ok(())
+}
+
 pub fn cmd_new(opts: &ScaffoldOptions) -> Result<(), String> {
     println!(
         "★ [GOSSNAB INIT] Provisionando novo repositório '{}' ({license}, {lang})...",
@@ -587,6 +714,9 @@ pub fn cmd_new(opts: &ScaffoldOptions) -> Result<(), String> {
             &["hook", "--install", "--force"],
             "cccp hook --install",
         );
+    }
+    if opts.remote {
+        provision_remote_day_zero(&path, opts)?;
     }
 
     println!(

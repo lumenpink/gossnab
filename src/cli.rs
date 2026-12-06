@@ -98,6 +98,14 @@ pub struct NewArgs {
     /// Não instalar hooks Git via 'cccp hook --install'
     #[arg(long = "no-hooks", default_value_t = false)]
     pub no_hooks: bool,
+
+    /// Executar Protocolo do Dia Zero remoto (criar repo na Gambi, origin SSH, Ticket #1, catálogo e webhook)
+    #[arg(long, default_value_t = false)]
+    pub remote: bool,
+
+    /// Criar repositório remoto como privado (usado com --remote)
+    #[arg(long, default_value_t = false)]
+    pub private: bool,
 }
 
 #[derive(Args, Debug, Clone, Default)]
@@ -444,6 +452,9 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 owner: new_args.owner,
                 run_assemble: !new_args.no_assemble,
                 install_hooks: !new_args.no_hooks,
+                remote: new_args.remote,
+                private: new_args.private,
+                server_url: cli.server.clone(),
             };
             if let Err(e) = crate::scaffold::cmd_new(&opts) {
                 eprintln!("Erro no provisionamento: {}", e);
