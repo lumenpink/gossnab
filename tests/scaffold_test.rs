@@ -1,6 +1,9 @@
 use clap::Parser;
 use gossnab::cli::{Cli, Commands};
-use gossnab::scaffold::{resolve_profile_url, scaffold_repository, ScaffoldOptions};
+use gossnab::forges::{build_create_repo_payload, build_ssh_remote_url};
+use gossnab::scaffold::{
+    configure_git_origin, resolve_profile_url, scaffold_repository, ScaffoldOptions,
+};
 use tempfile::tempdir;
 
 #[test]
@@ -20,6 +23,7 @@ fn test_scaffold_repository_gost_v3_rust_anatomy() {
         owner: Some("lumen".to_string()),
         run_assemble: false,
         install_hooks: false,
+        ..Default::default()
     };
 
     let path = scaffold_repository(&opts).expect("scaffold must succeed");
@@ -273,5 +277,65 @@ fn test_mutation_profile_alias_resolution() {
     assert_eq!(
         resolve_profile_url("https://lilya.2lp.in/profile.md"),
         "https://lilya.2lp.in"
+    );
+}
+
+#[test]
+fn test_cli_parses_remote_and_private_flags_and_helpers() {
+    let cli = Cli::try_parse_from(["gossnab", "new", "demo", "--remote", "--private"])
+        .expect("parse --remote --private");
+    match cli.command {
+        Some(Commands::New(n)) => {
+            assert_eq!(n.name, "demo");
+            assert!(n.remote);
+            assert!(n.private);
+        }
+        _ => panic!("Expected Commands::New"),
+    }
+
+    let payload = build_create_repo_payload("demo", "desc", true);
+    assert_eq!(payload["name"], "demo");
+    assert_eq!(payload["description"], "desc");
+    assert_eq!(payload["private"], true);
+    assert_eq!(payload["auto_init"], false);
+
+    assert_eq!(
+        build_ssh_remote_url("gambi.2lp.in", "lumen", "demo"),
+        "git@gambi.2lp.in:lumen/demo.git"
+    );
+}
+
+#[test]
+fn test_configure_git_origin_sets_and_updates_idempotently() {
+    let dir = tempdir().expect("tempdir");
+    let root = dir.path().join("remote-origin-repo");
+    std::fs::create_dir_all(&root).unwrap();
+    let status = std::process::Command::new("git")
+        .args(["init", "-q"])
+        .current_dir(&root)
+        .status()
+        .unwrap();
+    assert!(status.success());
+
+    configure_git_origin(&root, "git@gambi.2lp.in:lumen/demo.git").unwrap();
+    let first = std::process::Command::new("git")
+        .args(["remote", "get-url", "origin"])
+        .current_dir(&root)
+        .output()
+        .unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&first.stdout).trim(),
+        "git@gambi.2lp.in:lumen/demo.git"
+    );
+
+    configure_git_origin(&root, "git@gambi.2lp.in:lumen/demo-v2.git").unwrap();
+    let second = std::process::Command::new("git")
+        .args(["remote", "get-url", "origin"])
+        .current_dir(&root)
+        .output()
+        .unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&second.stdout).trim(),
+        "git@gambi.2lp.in:lumen/demo-v2.git"
     );
 }
