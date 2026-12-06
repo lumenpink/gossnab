@@ -203,22 +203,110 @@ pub enum ForgeAction {
     },
 }
 
-#[derive(Args, Debug, Clone)]
+#[derive(Args, Debug, Clone, Default)]
 pub struct DivanArgs {
-    /// Demanda ou descrição do problema a triar
+    /// Repositório alvo ou descrição da demanda
+    pub target: Option<String>,
+
+    /// Descrição da demanda quando o repositório foi informado no primeiro argumento
+    #[arg(num_args = 0..)]
     pub prompt: Vec<String>,
 
-    /// Provedor de IA (gemini ou ollama)
-    #[arg(short = 'p', long, default_value = "gemini")]
-    pub provider: String,
+    /// Repositório alvo explícito ('cccp', 'lumen/cccp' ou URL da forja)
+    #[arg(short = 'r', long = "repo")]
+    pub repo: Option<String>,
+
+    /// Provedor de IA ('gemini', 'ollama' ou 'local')
+    #[arg(short = 'p', long = "provider")]
+    pub provider: Option<String>,
+
+    /// Atalho para usar Ollama local (-o, --ollama, --po)
+    #[arg(short = 'o', long = "ollama", visible_alias = "po")]
+    pub ollama: bool,
+
+    /// Atalho para usar servidor local OpenAI-compatible (-l, --local, --pl)
+    #[arg(short = 'l', long = "local", visible_alias = "pl")]
+    pub local: bool,
+
+    /// Atalho para usar Google Gemini (-g, --gemini, --pg)
+    #[arg(short = 'g', long = "gemini", visible_alias = "pg")]
+    pub gemini: bool,
 
     /// Modelo específico a utilizar
-    #[arg(short = 'm', long)]
+    #[arg(short = 'm', long = "model")]
     pub model: Option<String>,
 
-    /// Cria automaticamente os tickets triados na forja remota
+    /// URL base do servidor de IA local/Ollama
+    #[arg(long = "host")]
+    pub host: Option<String>,
+
+    /// Temperatura de geração
+    #[arg(long = "temperature")]
+    pub temperature: Option<f32>,
+
+    /// Ignorar decomposição via IA e criar ticket único diretamente
+    #[arg(long = "direct", alias = "no-llm", default_value_t = false)]
+    pub direct: bool,
+
+    /// Pré-visualizar resultado sem publicar na forja
+    #[arg(long = "dry-run", default_value_t = false)]
+    pub dry_run: bool,
+
+    /// Número do ticket para comentar diretamente
+    #[arg(short = 'c', long = "comment")]
+    pub comment: Option<u64>,
+
+    /// Publica automaticamente os tickets triados sem confirmação interativa
     #[arg(long, default_value_t = false)]
     pub create: bool,
+}
+
+impl DivanArgs {
+    pub fn resolve_repo_and_prompt(&self) -> (Option<String>, Option<String>) {
+        let rest = self
+            .prompt
+            .iter()
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ");
+        let rest_opt = if rest.is_empty() { None } else { Some(rest) };
+
+        if let Some(ref r) = self.repo {
+            let prompt = match (&self.target, rest_opt) {
+                (Some(t), Some(p)) => Some(format!("{} {}", t.trim(), p)),
+                (Some(t), None) => Some(t.trim().to_string()),
+                (None, Some(p)) => Some(p),
+                (None, None) => None,
+            };
+            (Some(r.trim().to_string()), prompt)
+        } else {
+            match (&self.target, rest_opt) {
+                (Some(t), Some(p)) => {
+                    let trimmed = t.trim();
+                    if trimmed.contains(' ')
+                        || (self.prompt.len() > 1
+                            && !trimmed.contains('/')
+                            && !trimmed.contains(':'))
+                    {
+                        (None, Some(format!("{} {}", trimmed, p)))
+                    } else {
+                        (Some(trimmed.to_string()), Some(p))
+                    }
+                }
+                (Some(t), None) => {
+                    let trimmed = t.trim();
+                    if trimmed.contains(' ') {
+                        (None, Some(trimmed.to_string()))
+                    } else {
+                        (Some(trimmed.to_string()), None)
+                    }
+                }
+                (None, Some(p)) => (None, Some(p)),
+                (None, None) => (None, None),
+            }
+        }
+    }
 }
 
 #[derive(Args, Debug, Clone)]
@@ -349,19 +437,40 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
         },
         Some(Commands::Divan(divan_args)) => {
-            let prompt = divan_args.prompt.join(" ");
-            if prompt.trim().is_empty() {
-                eprintln!("Erro: Forneça uma demanda ou descrição para triagem.");
-                std::process::exit(1);
-            }
-            if let Err(e) = crate::ai::cmd_divan_triage(
-                &root,
-                &prompt,
-                &divan_args.provider,
-                divan_args.model.as_deref(),
-                divan_args.create,
-            ) {
-                eprintln!("Erro na triagem inteligente: {}", e);
+            let (repo, prompt) = divan_args.resolve_repo_and_prompt();
+            let provider = if divan_args.local {
+                Some(crate::ai::AiProvider::Local)
+            } else if divan_args.ollama {
+                Some(crate::ai::AiProvider::Ollama)
+            } else if divan_args.gemini {
+                Some(crate::ai::AiProvider::Gemini)
+            } else if let Some(ref p) = divan_args.provider {
+                match p.parse::<crate::ai::AiProvider>() {
+                    Ok(parsed) => Some(parsed),
+                    Err(e) => {
+                        eprintln!("Erro: {}", e);
+                        std::process::exit(1);
+                    }
+                }
+            } else {
+                None
+            };
+
+            let req = crate::ai::DivanRequest {
+                repo,
+                prompt,
+                provider,
+                model: divan_args.model,
+                host: divan_args.host,
+                temperature: divan_args.temperature,
+                direct: divan_args.direct,
+                dry_run: divan_args.dry_run,
+                comment_issue: divan_args.comment,
+                create_on_forge: divan_args.create,
+            };
+
+            if let Err(e) = crate::ai::cmd_divan(&root, &req) {
+                eprintln!("Erro no Divan: {}", e);
                 std::process::exit(1);
             }
         }

@@ -65,8 +65,9 @@ fn test_cli_parsing_divan_command() {
 
     match cli.command {
         Some(Commands::Divan(d)) => {
-            assert_eq!(d.prompt, vec!["adicionar", "autenticacao", "jwt"]);
-            assert_eq!(d.provider, "ollama");
+            assert_eq!(d.target.as_deref(), Some("adicionar"));
+            assert_eq!(d.prompt, vec!["autenticacao", "jwt"]);
+            assert_eq!(d.provider.as_deref(), Some("ollama"));
             assert_eq!(d.model.as_deref(), Some("qwen"));
             assert!(d.create);
         }
@@ -74,12 +75,15 @@ fn test_cli_parsing_divan_command() {
     }
 
     // Alias triage
-    let cli_alias = Cli::try_parse_from(["gossnab", "triage", "corrigir", "vazamento"])
+    let cli_alias = Cli::try_parse_from(["gossnab", "triage", "corrigir vazamento"])
         .expect("should parse triage alias");
     match cli_alias.command {
         Some(Commands::Divan(d)) => {
-            assert_eq!(d.prompt, vec!["corrigir", "vazamento"]);
-            assert_eq!(d.provider, "gemini");
+            assert_eq!(
+                d.resolve_repo_and_prompt(),
+                (None, Some("corrigir vazamento".to_string()))
+            );
+            assert_eq!(d.provider, None);
             assert!(!d.create);
         }
         _ => panic!("Expected Commands::Divan from alias triage"),

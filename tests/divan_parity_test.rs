@@ -8,9 +8,15 @@ use gossnab::editor::{
 
 #[test]
 fn test_cli_parses_divan_extended_flags_and_positionals() {
-    let direct_cli =
-        Cli::try_parse_from(["gossnab", "divan", "-r", "lumen/cccp", "--direct", "corrigir bug"])
-            .unwrap();
+    let direct_cli = Cli::try_parse_from([
+        "gossnab",
+        "divan",
+        "-r",
+        "lumen/cccp",
+        "--direct",
+        "corrigir bug",
+    ])
+    .unwrap();
     match direct_cli.command {
         Some(Commands::Divan(args)) => {
             assert!(args.direct);
@@ -47,9 +53,15 @@ fn test_cli_parses_divan_extended_flags_and_positionals() {
         other => panic!("Expected Divan, got {:?}", other),
     }
 
-    let ollama_cli =
-        Cli::try_parse_from(["gossnab", "divan", "-o", "-m", "qwen2.5-coder:7b", "refatorar"])
-            .unwrap();
+    let ollama_cli = Cli::try_parse_from([
+        "gossnab",
+        "divan",
+        "-o",
+        "-m",
+        "qwen2.5-coder:7b",
+        "refatorar",
+    ])
+    .unwrap();
     match ollama_cli.command {
         Some(Commands::Divan(args)) => {
             assert!(args.ollama);

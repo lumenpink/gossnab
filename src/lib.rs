@@ -4,6 +4,7 @@ pub mod cli;
 pub mod config;
 pub mod convergence;
 pub mod db;
+pub mod editor;
 pub mod forges;
 pub mod hooks;
 pub mod models;
