@@ -579,7 +579,7 @@ pub fn cmd_new(opts: &ScaffoldOptions) -> Result<(), String> {
     let path = scaffold_repository(opts)?;
 
     if opts.run_assemble {
-        run_cccp_step(&path, &["gost", "assemble"], "cccp gost assemble");
+        run_cccp_step(&path, &["gost", "setup"], "cccp gost setup");
     }
     if opts.install_hooks {
         run_cccp_step(

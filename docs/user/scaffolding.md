@@ -1,6 +1,6 @@
 # Provisionamento de Repositórios (`gossnab new`)
 
-O comando `gossnab new` (alias `gossnab init`) cria um novo repositório local já estruturado sob a norma **GOST v3** e o perfil **Lilya 2.2.0**, pronto para aprovação em `cccp check --strict` desde o primeiro commit.
+O comando `gossnab new` (alias `gossnab init`) cria um novo repositório local já estruturado sob a norma **GOST v3** e o perfil **Lilya 2.2.0**, pronto para aprovação em `cccp check --strict` desde o primeiro commit. Ao final do provisionamento local, ele aciona `cccp gost setup` e `cccp hook --install --force`.
 
 ## Uso Básico
 
