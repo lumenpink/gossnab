@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- chore(#69): atualizar `DEFAULT_PROFILE_VERSION` do `gossnab new` de `2.2.0` para `2.3.0` após publicação da cascata Lilya `2.3.0`.
 - feat(#67): incorporar monitor interativo de CI (`gossnab catalog top` / `repo monitor`), `add`, `remove` (`--delete-dir`), `alias`, filtros avançados (`--dirty`, `--unpushed`, `--ci`, `-t`, `--sort`, `-r`) e `update-tickets` no `gossnab catalog`.
 - feat(#66): atingir paridade funcional no `gossnab divan` com seleção `-r/--repo` ou posicional, provedor `local`, `--direct`, `--comment <id>`, `--dry-run`, editor embutido (`crossterm`) e recuperação `retry/edit/abort`.
 - feat(#65): adicionar `--remote` e `--private` em `gossnab new` para executar o Protocolo do Dia Zero remoto (criação na Gambi, `origin` SSH, Ticket #1 de gênese, registro no catálogo SSOT e webhook).
