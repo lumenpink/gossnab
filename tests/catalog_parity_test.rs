@@ -13,9 +13,10 @@ use tempfile::tempdir;
 
 #[test]
 fn test_cli_parses_catalog_and_repo_alias_subcommands() {
-    let top_cli =
-        Cli::try_parse_from(["gossnab", "catalog", "top", "-i", "5", "-f", "fail", "-s", "status"])
-            .unwrap();
+    let top_cli = Cli::try_parse_from([
+        "gossnab", "catalog", "top", "-i", "5", "-f", "fail", "-s", "status",
+    ])
+    .unwrap();
     match top_cli.command {
         Some(Commands::Catalog(c)) => match c.action {
             Some(CatalogAction::Top(t)) => {
@@ -94,16 +95,7 @@ fn test_cli_parses_catalog_and_repo_alias_subcommands() {
     }
 
     let list_cli = Cli::try_parse_from([
-        "gossnab",
-        "catalog",
-        "list",
-        "--dirty",
-        "--ci",
-        "fail",
-        "-t",
-        "2",
-        "--sort",
-        "tickets",
+        "gossnab", "catalog", "list", "--dirty", "--ci", "fail", "-t", "2", "--sort", "tickets",
         "-r",
     ])
     .unwrap();
@@ -121,8 +113,7 @@ fn test_cli_parses_catalog_and_repo_alias_subcommands() {
         other => panic!("Expected Commands::Catalog, got {:?}", other),
     }
 
-    let upd_cli =
-        Cli::try_parse_from(["gossnab", "catalog", "update-tickets", "--all"]).unwrap();
+    let upd_cli = Cli::try_parse_from(["gossnab", "catalog", "update-tickets", "--all"]).unwrap();
     match upd_cli.command {
         Some(Commands::Catalog(c)) => match c.action {
             Some(CatalogAction::UpdateTickets { all, repos }) => {

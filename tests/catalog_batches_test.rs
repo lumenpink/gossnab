@@ -48,8 +48,8 @@ fn test_cli_parsing_catalog_and_batches() {
     let cli = Cli::try_parse_from(["gossnab", "catalog", "list"]).expect("parse catalog list");
     match cli.command {
         Some(Commands::Catalog(c)) => match c.action {
-            Some(CatalogAction::List { local }) => {
-                assert!(!local);
+            Some(CatalogAction::List(list_args)) => {
+                assert!(!list_args.local);
             }
             _ => panic!("Expected CatalogAction::List"),
         },

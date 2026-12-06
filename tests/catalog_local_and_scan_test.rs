@@ -26,8 +26,8 @@ fn test_cli_parsing_catalog_scan_default_and_list_local() {
         Cli::try_parse_from(["gn", "catalog", "list", "--local"]).expect("parse list --local");
     match parsed_list_local.command {
         Some(Commands::Catalog(args)) => match args.action {
-            Some(CatalogAction::List { local }) => {
-                assert!(local, "flag --local deve ser true");
+            Some(CatalogAction::List(list_args)) => {
+                assert!(list_args.local, "flag --local deve ser true");
             }
             _ => panic!("Esperado subcomando List com local=true"),
         },

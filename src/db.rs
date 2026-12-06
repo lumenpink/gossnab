@@ -68,6 +68,7 @@ impl Database {
 
         // Migração aditiva idempotente para bancos já existentes
         for alter in [
+            "ALTER TABLE repos ADD COLUMN aliases TEXT",
             "ALTER TABLE dispatches ADD COLUMN kind TEXT NOT NULL DEFAULT 'cd'",
             "ALTER TABLE dispatches ADD COLUMN command TEXT",
             "ALTER TABLE dispatches ADD COLUMN log_output TEXT",
@@ -95,18 +96,21 @@ impl Database {
                 "unknown".to_string()
             };
 
+            let aliases_json =
+                serde_json::to_string(&r.aliases).unwrap_or_else(|_| "[]".to_string());
             let topics_json = serde_json::to_string(&r.topics).unwrap_or_else(|_| "[]".to_string());
             let is_upstream_int = if r.is_upstream { 1 } else { 0 };
             let is_mirror_int = if r.is_mirror { 1 } else { 0 };
 
             tx.execute(
                 "INSERT INTO repos (
-                    forge, owner, name, slug, description, topics, license, website,
+                    forge, owner, name, slug, aliases, description, topics, license, website,
                     is_upstream, is_mirror, open_tickets, canonical_url, server_host,
                     created_at, updated_at
-                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
                 ON CONFLICT(forge, owner, name) DO UPDATE SET
                     slug = excluded.slug,
+                    aliases = excluded.aliases,
                     description = excluded.description,
                     topics = excluded.topics,
                     license = excluded.license,
@@ -122,6 +126,7 @@ impl Database {
                     owner,
                     r.name,
                     r.slug,
+                    aliases_json,
                     r.description,
                     topics_json,
                     r.license,
@@ -146,7 +151,7 @@ impl Database {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
         let mut stmt = conn
             .prepare(
-                "SELECT forge, name, slug, description, topics, license, website,
+                "SELECT forge, name, slug, aliases, description, topics, license, website,
                         is_upstream, is_mirror, open_tickets, canonical_url, server_host
                  FROM repos ORDER BY name ASC, forge ASC",
             )
@@ -154,30 +159,36 @@ impl Database {
 
         let rows = stmt
             .query_map([], |row| {
-                let topics_str: Option<String> = row.get(4)?;
+                let aliases_str: Option<String> = row.get(3)?;
+                let aliases: Vec<String> = aliases_str
+                    .as_deref()
+                    .and_then(|s| serde_json::from_str(s).ok())
+                    .unwrap_or_default();
+
+                let topics_str: Option<String> = row.get(5)?;
                 let topics: Vec<String> = topics_str
                     .as_deref()
                     .and_then(|s| serde_json::from_str(s).ok())
                     .unwrap_or_default();
 
-                let is_upstream_int: i64 = row.get(7)?;
-                let is_mirror_int: i64 = row.get(8)?;
+                let is_upstream_int: i64 = row.get(8)?;
+                let is_mirror_int: i64 = row.get(9)?;
 
                 Ok(RepoEntry {
                     forge: row.get(0)?,
                     name: row.get(1)?,
                     slug: row.get(2)?,
-                    aliases: Vec::new(),
-                    description: row.get::<_, Option<String>>(3)?.unwrap_or_default(),
+                    aliases,
+                    description: row.get::<_, Option<String>>(4)?.unwrap_or_default(),
                     topics,
-                    license: row.get::<_, Option<String>>(5)?.unwrap_or_default(),
-                    website: row.get::<_, Option<String>>(6)?.unwrap_or_default(),
+                    license: row.get::<_, Option<String>>(6)?.unwrap_or_default(),
+                    website: row.get::<_, Option<String>>(7)?.unwrap_or_default(),
                     is_upstream: is_upstream_int != 0,
                     is_mirror: is_mirror_int != 0,
-                    open_tickets: row.get(9)?,
+                    open_tickets: row.get(10)?,
                     ci_status: Vec::new(),
-                    canonical_url: row.get(10)?,
-                    server_host: row.get(11)?,
+                    canonical_url: row.get(11)?,
+                    server_host: row.get(12)?,
                 })
             })
             .map_err(|e| e.to_string())?;
@@ -187,6 +198,46 @@ impl Database {
             res.push(r.map_err(|e| e.to_string())?);
         }
         Ok(res)
+    }
+
+    pub fn update_repo_aliases(&self, target: &str, aliases: &[String]) -> Result<bool, String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let now = chrono::Utc::now().to_rfc3339();
+        let json = serde_json::to_string(aliases).unwrap_or_else(|_| "[]".to_string());
+        let affected = conn
+            .execute(
+                "UPDATE repos SET aliases = ?1, updated_at = ?2 WHERE name = ?3 OR slug = ?3",
+                params![json, now, target],
+            )
+            .map_err(|e| e.to_string())?;
+        Ok(affected > 0)
+    }
+
+    pub fn update_repo_open_tickets(
+        &self,
+        target: &str,
+        open_tickets: usize,
+    ) -> Result<bool, String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let now = chrono::Utc::now().to_rfc3339();
+        let affected = conn
+            .execute(
+                "UPDATE repos SET open_tickets = ?1, updated_at = ?2 WHERE name = ?3 OR slug = ?3",
+                params![open_tickets as i64, now, target],
+            )
+            .map_err(|e| e.to_string())?;
+        Ok(affected > 0)
+    }
+
+    pub fn delete_repo(&self, target: &str) -> Result<bool, String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let affected = conn
+            .execute(
+                "DELETE FROM repos WHERE name = ?1 OR slug = ?1",
+                params![target],
+            )
+            .map_err(|e| e.to_string())?;
+        Ok(affected > 0)
     }
 
     pub fn insert_dispatch(&self, record: &crate::models::DispatchRecord) -> Result<(), String> {

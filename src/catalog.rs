@@ -577,3 +577,515 @@ pub fn cmd_batch_push_in_workspace(workspace_dir: &Path) -> Result<BatchPushSumm
 
     Ok(summary)
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct LocalGitState {
+    pub dirty: bool,
+    pub unpushed: bool,
+}
+
+pub fn inspect_local_git_state(repo_dir: &Path) -> LocalGitState {
+    if !repo_dir.join(".git").exists() {
+        return LocalGitState::default();
+    }
+    let dirty = Command::new("git")
+        .args(["status", "--porcelain"])
+        .current_dir(repo_dir)
+        .output()
+        .map(|o| o.status.success() && !o.stdout.is_empty())
+        .unwrap_or(false);
+
+    let unpushed = Command::new("git")
+        .args(["status", "-sb"])
+        .current_dir(repo_dir)
+        .output()
+        .map(|o| o.status.success() && String::from_utf8_lossy(&o.stdout).contains("[ahead "))
+        .unwrap_or(false);
+
+    LocalGitState { dirty, unpushed }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct CatalogListFilter {
+    pub local_only: bool,
+    pub dirty: bool,
+    pub unpushed: bool,
+    pub ci: Option<String>,
+    pub min_tickets: Option<usize>,
+    pub include_mirrors: bool,
+    pub sort: String,
+    pub reverse: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct CatalogViewItem {
+    pub entry: crate::models::RepoEntry,
+    pub dirty: bool,
+    pub unpushed: bool,
+    pub local_present: bool,
+}
+
+fn ci_matches_filter(entry: &crate::models::RepoEntry, wanted: &str) -> bool {
+    let w = wanted.trim().to_ascii_lowercase();
+    let status = entry
+        .ci_status
+        .first()
+        .map(|c| c.status.to_ascii_lowercase())
+        .unwrap_or_else(|| "none".to_string());
+    match w.as_str() {
+        "pass" | "ok" | "success" => matches!(status.as_str(), "pass" | "success" | "ok"),
+        "fail" | "failure" | "error" => matches!(status.as_str(), "fail" | "failure" | "error"),
+        "pending" | "running" | "queued" | "waiting" => {
+            matches!(
+                status.as_str(),
+                "pending" | "running" | "queued" | "waiting"
+            )
+        }
+        "none" | "" => matches!(status.as_str(), "none" | "" | "-"),
+        other => status == other,
+    }
+}
+
+pub fn filter_and_sort_entries(
+    items: &[CatalogViewItem],
+    filter: &CatalogListFilter,
+) -> Vec<CatalogViewItem> {
+    let mut out: Vec<CatalogViewItem> = items
+        .iter()
+        .filter(|it| {
+            if !filter.include_mirrors && it.entry.is_mirror {
+                return false;
+            }
+            if filter.local_only && !it.local_present {
+                return false;
+            }
+            if filter.dirty && !it.dirty {
+                return false;
+            }
+            if filter.unpushed && !it.unpushed {
+                return false;
+            }
+            if let Some(min_t) = filter.min_tickets {
+                if it.entry.open_tickets.unwrap_or(0) < min_t {
+                    return false;
+                }
+            }
+            if let Some(ref ci) = filter.ci {
+                if !ci_matches_filter(&it.entry, ci) {
+                    return false;
+                }
+            }
+            true
+        })
+        .cloned()
+        .collect();
+
+    match filter.sort.trim().to_ascii_lowercase().as_str() {
+        "tickets" => out.sort_by(|a, b| {
+            a.entry
+                .open_tickets
+                .unwrap_or(0)
+                .cmp(&b.entry.open_tickets.unwrap_or(0))
+                .then_with(|| a.entry.name.cmp(&b.entry.name))
+        }),
+        "status" => out.sort_by(|a, b| {
+            (a.dirty, a.unpushed)
+                .cmp(&(b.dirty, b.unpushed))
+                .then_with(|| a.entry.name.cmp(&b.entry.name))
+        }),
+        "ci" => out.sort_by(|a, b| {
+            let ca = a
+                .entry
+                .ci_status
+                .first()
+                .map(|c| c.status.as_str())
+                .unwrap_or("zzz");
+            let cb = b
+                .entry
+                .ci_status
+                .first()
+                .map(|c| c.status.as_str())
+                .unwrap_or("zzz");
+            ca.cmp(cb).then_with(|| a.entry.name.cmp(&b.entry.name))
+        }),
+        _ => out.sort_by(|a, b| a.entry.name.cmp(&b.entry.name)),
+    }
+
+    if filter.reverse {
+        out.reverse();
+    }
+    out
+}
+
+pub fn load_catalog_entries_with_fallback(
+    server_override: Option<&str>,
+) -> Vec<crate::models::RepoEntry> {
+    if let Ok(server_url) = crate::config::resolve_server_url(server_override) {
+        let endpoint = format!("{}/api/v1/catalog", server_url.trim_end_matches('/'));
+        if let Ok(resp) = ureq::get(&endpoint).call() {
+            if let Ok(cat) = resp
+                .into_body()
+                .read_json::<crate::models::CatalogResponse>()
+            {
+                return cat.repos;
+            }
+        }
+    }
+
+    if let Ok(db) = crate::db::Database::open(&crate::db::default_db_path()) {
+        if let Ok(repos) = db.get_all_repos() {
+            if !repos.is_empty() {
+                return repos;
+            }
+        }
+    }
+
+    if let Ok(cat_file) = load_catalog(None) {
+        return cat_file
+            .repositories
+            .into_iter()
+            .map(|r| crate::models::RepoEntry {
+                name: r.name,
+                forge: "gambi".to_string(),
+                slug: r.slug,
+                aliases: r.aliases,
+                description: r.description.unwrap_or_default(),
+                is_upstream: true,
+                canonical_url: r.remote_url,
+                ..Default::default()
+            })
+            .collect();
+    }
+
+    Vec::new()
+}
+
+pub fn cmd_catalog_list_filtered(
+    server_override: Option<&str>,
+    filter: &CatalogListFilter,
+) -> Result<(), String> {
+    let ws = crate::config::resolve_workspace_root().ok();
+    let repos = load_catalog_entries_with_fallback(server_override);
+
+    let view_items: Vec<CatalogViewItem> = repos
+        .into_iter()
+        .map(|entry| {
+            if let Some(ref ws_dir) = ws {
+                let dir = ws_dir.join(&entry.name);
+                if dir.join(".git").exists() {
+                    let gs = inspect_local_git_state(&dir);
+                    return CatalogViewItem {
+                        entry,
+                        dirty: gs.dirty,
+                        unpushed: gs.unpushed,
+                        local_present: true,
+                    };
+                }
+            }
+            CatalogViewItem {
+                entry,
+                dirty: false,
+                unpushed: false,
+                local_present: false,
+            }
+        })
+        .collect();
+
+    let filtered = filter_and_sort_entries(&view_items, filter);
+
+    println!(
+        "★ [GOSSNAB] Catálogo de Repositórios do Ecossistema (Total: {})",
+        filtered.len()
+    );
+    if filtered.is_empty() {
+        println!("  Nenhum repositório corresponde aos filtros aplicados.");
+        return Ok(());
+    }
+
+    println!(
+        "{:<22} {:<10} {:<10} {:<8} {:<36} ALIASES",
+        "NOME", "FORGE", "GIT", "TICKETS", "SLUG"
+    );
+    println!("{}", "-".repeat(100));
+    for it in &filtered {
+        let git_st = if !it.local_present {
+            "remote"
+        } else if it.dirty {
+            "dirty"
+        } else if it.unpushed {
+            "unpushed"
+        } else {
+            "clean"
+        };
+        let tickets = it
+            .entry
+            .open_tickets
+            .map(|n| n.to_string())
+            .unwrap_or_else(|| "-".to_string());
+        let aliases = if it.entry.aliases.is_empty() {
+            "-".to_string()
+        } else {
+            it.entry.aliases.join(",")
+        };
+        println!(
+            "{:<22} {:<10} {:<10} {:<8} {:<36} {}",
+            it.entry.name, it.entry.forge, git_st, tickets, it.entry.slug, aliases
+        );
+    }
+
+    Ok(())
+}
+
+pub fn remove_repo_entry(
+    repos: &mut Vec<crate::models::RepoEntry>,
+    target: &str,
+    delete_dir: bool,
+    local_dir: Option<&Path>,
+) -> Result<crate::models::RepoEntry, String> {
+    let idx = repos
+        .iter()
+        .position(|r| r.name == target || r.slug == target || r.aliases.iter().any(|a| a == target))
+        .ok_or_else(|| format!("Repositório '{}' não encontrado no catálogo.", target))?;
+
+    if delete_dir {
+        if let Some(dir) = local_dir {
+            if dir.exists() {
+                if dir.join(".git").exists() && inspect_local_git_state(dir).dirty {
+                    return Err(format!(
+                        "Recusando apagar '{}': repositório possui alterações locais não commitadas (dirty).",
+                        dir.display()
+                    ));
+                }
+                fs::remove_dir_all(dir).map_err(|e| {
+                    format!("Falha ao remover diretório '{}': {}", dir.display(), e)
+                })?;
+            }
+        }
+    }
+
+    Ok(repos.remove(idx))
+}
+
+pub fn cmd_catalog_add(
+    server_override: Option<&str>,
+    repo_spec: &str,
+    custom_name: Option<&str>,
+    description: Option<&str>,
+    aliases: &[String],
+) -> Result<(), String> {
+    let (forge, owner, repo_name, canonical_url) =
+        if let Some(info) = crate::forges::parse_remote_url(repo_spec) {
+            (
+                info.forge_name().to_ascii_lowercase(),
+                info.owner.clone(),
+                info.repo.clone(),
+                info.repo_url(),
+            )
+        } else if let Some((owner, name)) = repo_spec.split_once('/') {
+            (
+                "gambi".to_string(),
+                owner.trim().to_string(),
+                name.trim().to_string(),
+                format!("https://gambi.2lp.in/{}/{}", owner.trim(), name.trim()),
+            )
+        } else {
+            (
+                "gambi".to_string(),
+                "lumen".to_string(),
+                repo_spec.trim().to_string(),
+                format!("https://gambi.2lp.in/lumen/{}", repo_spec.trim()),
+            )
+        };
+
+    let name = custom_name.unwrap_or(&repo_name).to_string();
+    let slug = format!("{}/{}", owner, repo_name);
+
+    let entry = crate::models::RepoEntry {
+        name: name.clone(),
+        forge,
+        slug: slug.clone(),
+        aliases: aliases.to_vec(),
+        description: description.unwrap_or_default().to_string(),
+        license: "GPL-3.0".to_string(),
+        is_upstream: true,
+        canonical_url: Some(canonical_url),
+        ..Default::default()
+    };
+
+    let db = crate::db::Database::open(&crate::db::default_db_path())?;
+    db.upsert_repos(std::slice::from_ref(&entry))?;
+
+    if let Ok(server_url) = crate::config::resolve_server_url(server_override) {
+        let ingest = format!("{}/api/v1/catalog/ingest", server_url.trim_end_matches('/'));
+        let _ = ureq::post(&ingest).send_json(vec![entry]);
+    }
+
+    println!(
+        "✓ Repositório '{}' ({}) adicionado ao catálogo.",
+        name, slug
+    );
+    Ok(())
+}
+
+pub fn cmd_catalog_remove(
+    server_override: Option<&str>,
+    target: &str,
+    delete_dir: bool,
+) -> Result<(), String> {
+    let db = crate::db::Database::open(&crate::db::default_db_path())?;
+    let mut repos = db.get_all_repos()?;
+    let ws = crate::config::resolve_workspace_root().ok();
+
+    if repos.is_empty() {
+        repos = load_catalog_entries_with_fallback(server_override);
+    }
+
+    let local_dir = repos
+        .iter()
+        .find(|r| r.name == target || r.slug == target || r.aliases.iter().any(|a| a == target))
+        .and_then(|r| ws.as_ref().map(|w| w.join(&r.name)));
+
+    let removed = remove_repo_entry(&mut repos, target, delete_dir, local_dir.as_deref())?;
+    let _ = db.delete_repo(&removed.name);
+    println!(
+        "✓ Repositório '{}' ({}) removido do catálogo local.",
+        removed.name, removed.slug
+    );
+    Ok(())
+}
+
+#[derive(Debug, Clone)]
+pub enum CatalogAliasOp {
+    Add { repo: String, aliases: Vec<String> },
+    Remove { repo: String, aliases: Vec<String> },
+    List { repo: Option<String> },
+}
+
+pub fn cmd_catalog_alias(server_override: Option<&str>, op: CatalogAliasOp) -> Result<(), String> {
+    let db = crate::db::Database::open(&crate::db::default_db_path())?;
+    let mut repos = db.get_all_repos()?;
+    if repos.is_empty() {
+        repos = load_catalog_entries_with_fallback(server_override);
+        if !repos.is_empty() {
+            let _ = db.upsert_repos(&repos);
+        }
+    }
+
+    match op {
+        CatalogAliasOp::Add { repo, aliases } => {
+            let entry = repos
+                .iter_mut()
+                .find(|r| r.name == repo || r.slug == repo || r.aliases.iter().any(|a| a == &repo))
+                .ok_or_else(|| format!("Repositório '{}' não encontrado.", repo))?;
+            for a in aliases {
+                if !entry.aliases.contains(&a) {
+                    entry.aliases.push(a);
+                }
+            }
+            db.update_repo_aliases(&entry.name, &entry.aliases)?;
+            println!(
+                "✓ Aliases de '{}': {}",
+                entry.name,
+                entry.aliases.join(", ")
+            );
+        }
+        CatalogAliasOp::Remove { repo, aliases } => {
+            let entry = repos
+                .iter_mut()
+                .find(|r| r.name == repo || r.slug == repo || r.aliases.iter().any(|a| a == &repo))
+                .ok_or_else(|| format!("Repositório '{}' não encontrado.", repo))?;
+            entry.aliases.retain(|a| !aliases.contains(a));
+            db.update_repo_aliases(&entry.name, &entry.aliases)?;
+            println!(
+                "✓ Aliases atualizados para '{}': {:?}",
+                entry.name, entry.aliases
+            );
+        }
+        CatalogAliasOp::List { repo } => {
+            for r in &repos {
+                if let Some(ref target) = repo {
+                    if &r.name != target && &r.slug != target && !r.aliases.contains(target) {
+                        continue;
+                    }
+                }
+                if !r.aliases.is_empty() || repo.is_some() {
+                    println!("  • {:<22} -> {}", r.name, r.aliases.join(", "));
+                }
+            }
+        }
+    }
+
+    Ok(())
+}
+
+pub fn cmd_catalog_update_tickets(
+    server_override: Option<&str>,
+    repos_filter: &[String],
+    all: bool,
+) -> Result<(), String> {
+    let db = crate::db::Database::open(&crate::db::default_db_path())?;
+    let mut repos = db.get_all_repos()?;
+    if repos.is_empty() {
+        repos = load_catalog_entries_with_fallback(server_override);
+        if !repos.is_empty() {
+            let _ = db.upsert_repos(&repos);
+        }
+    }
+
+    let targets: Vec<crate::models::RepoEntry> = if all || repos_filter.is_empty() {
+        repos.into_iter().filter(|r| !r.is_mirror).collect()
+    } else {
+        repos
+            .into_iter()
+            .filter(|r| {
+                repos_filter
+                    .iter()
+                    .any(|t| &r.name == t || &r.slug == t || r.aliases.contains(t))
+            })
+            .collect()
+    };
+
+    let client = crate::forges::ForgeClient::new();
+    let mut updated = Vec::new();
+    for mut r in targets {
+        let parts: Vec<&str> = r.slug.split('/').collect();
+        if parts.len() < 2 {
+            continue;
+        }
+        let provider = match r.forge.as_str() {
+            "codeberg" => crate::forges::ForgeType::Codeberg,
+            "github" => crate::forges::ForgeType::GitHub,
+            "gitlab" => crate::forges::ForgeType::GitLab,
+            _ => crate::forges::ForgeType::Forgejo,
+        };
+        let host = r
+            .server_host
+            .clone()
+            .unwrap_or_else(|| provider.default_host().to_string());
+        let info = crate::forges::RepoForgeInfo::new(
+            provider,
+            host,
+            parts[0].to_string(),
+            parts[1].to_string(),
+        );
+        match client.fetch_issues(&info, "open", 100) {
+            Ok(issues) => {
+                r.open_tickets = Some(issues.len());
+                let _ = db.update_repo_open_tickets(&r.name, issues.len());
+                println!("  ✓ {:<22}: {} ticket(s) abertos", r.name, issues.len());
+                updated.push(r);
+            }
+            Err(e) => {
+                eprintln!("  ! {}: falha ao consultar tickets ({})", r.name, e);
+            }
+        }
+    }
+
+    if !updated.is_empty() {
+        if let Ok(server_url) = crate::config::resolve_server_url(server_override) {
+            let ingest = format!("{}/api/v1/catalog/ingest", server_url.trim_end_matches('/'));
+            let _ = ureq::post(&ingest).send_json(updated);
+        }
+    }
+    Ok(())
+}

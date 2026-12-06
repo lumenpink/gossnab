@@ -8,6 +8,7 @@ pub mod editor;
 pub mod forges;
 pub mod hooks;
 pub mod models;
+pub mod repo_top;
 pub mod scaffold;
 pub mod server_cli;
 pub mod tickets;

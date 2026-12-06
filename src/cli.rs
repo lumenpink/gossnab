@@ -34,6 +34,7 @@ pub enum Commands {
     Divan(DivanArgs),
 
     /// Gerenciamento do catálogo do ecossistema e repositórios locais
+    #[command(alias = "repo")]
     Catalog(CatalogArgs),
 
     /// Operações em lote em múltiplos repositórios do catálogo
@@ -118,20 +119,148 @@ pub struct CatalogArgs {
     pub catalog_file: Option<PathBuf>,
 }
 
+#[derive(Args, Debug, Clone, Default)]
+pub struct CatalogListArgs {
+    /// Filtrar apenas repositórios presentes no workspace local
+    #[arg(short, long, default_value_t = false)]
+    pub local: bool,
+
+    /// Filtrar repositórios com alterações locais não commitadas
+    #[arg(long, default_value_t = false, conflicts_with = "unpushed")]
+    pub dirty: bool,
+
+    /// Filtrar repositórios limpos com commits pendentes de envio
+    #[arg(long, default_value_t = false, conflicts_with = "dirty")]
+    pub unpushed: bool,
+
+    /// Filtrar por status de CI (pass/success, fail/failure, pending/queued, none)
+    #[arg(long)]
+    pub ci: Option<String>,
+
+    /// Filtrar repositórios com número mínimo de tickets abertos
+    #[arg(short = 't', long = "tickets")]
+    pub min_tickets: Option<usize>,
+
+    /// Incluir repositórios espelho na listagem
+    #[arg(long = "include-mirrors", default_value_t = false)]
+    pub include_mirrors: bool,
+
+    /// Ordenar por campo (name, tickets, status, ci)
+    #[arg(long, default_value = "name")]
+    pub sort: String,
+
+    /// Inverter ordem de ordenação
+    #[arg(short = 'r', long, default_value_t = false)]
+    pub reverse: bool,
+}
+
+#[derive(Args, Debug, Clone, Default)]
+pub struct CatalogTopArgs {
+    /// Intervalo de atualização automática em segundos
+    #[arg(short = 'i', long, default_value_t = 10)]
+    pub interval: u64,
+
+    /// Filtro inicial de CI (all, fail+pending, ok, fail, queued, none)
+    #[arg(short = 'f', long)]
+    pub filter: Option<String>,
+
+    /// Ordenação inicial (status, name, tickets)
+    #[arg(short = 's', long)]
+    pub sort: Option<String>,
+}
+
+#[derive(Args, Debug, Clone)]
+pub struct CatalogAliasArgs {
+    #[command(subcommand)]
+    pub action: Option<CatalogAliasAction>,
+
+    /// Nome ou slug do repositório alvo (atalho direto)
+    pub repo: Option<String>,
+
+    /// Aliases a associar diretamente
+    #[arg(num_args = 0..)]
+    pub aliases: Vec<String>,
+}
+
+#[derive(Subcommand, Debug, Clone)]
+pub enum CatalogAliasAction {
+    /// Adicionar aliases a um repositório
+    #[command(alias = "set")]
+    Add {
+        repo: String,
+        #[arg(required = true, num_args = 1..)]
+        aliases: Vec<String>,
+    },
+    /// Remover aliases de um repositório
+    #[command(alias = "rm")]
+    Remove {
+        repo: String,
+        #[arg(required = true, num_args = 1..)]
+        aliases: Vec<String>,
+    },
+    /// Listar aliases de um repositório ou de todo o catálogo
+    #[command(alias = "ls")]
+    List { repo: Option<String> },
+}
+
 #[derive(Subcommand, Debug, Clone)]
 pub enum CatalogAction {
     /// Listar repositórios indexados no catálogo
-    List {
-        /// Filtrar apenas repositórios presentes no workspace local
-        #[arg(short, long, default_value_t = false)]
-        local: bool,
-    },
+    List(CatalogListArgs),
 
     /// Varrer diretório de trabalho e indexar repositórios git locais
     Scan {
         /// Diretório a varrer (padrão: workspace.root da configuração)
         path: Option<PathBuf>,
     },
+
+    /// Adicionar repositório manualmente ao catálogo
+    Add {
+        /// URL remota, URN ou slug 'owner/repo'
+        repo: String,
+
+        /// Nome customizado para o repositório
+        #[arg(short = 'n', long)]
+        name: Option<String>,
+
+        /// Descrição opcional
+        #[arg(short = 'd', long)]
+        description: Option<String>,
+
+        /// Aliases iniciais separados por vírgula
+        #[arg(short = 'a', long = "alias", value_delimiter = ',')]
+        aliases: Vec<String>,
+    },
+
+    /// Remover repositório do catálogo (opcionalmente apagando diretório limpo)
+    #[command(alias = "rm")]
+    Remove {
+        /// Nome, slug ou alias do repositório
+        repo: String,
+
+        /// Remover diretório local se o repositório estiver limpo
+        #[arg(long = "delete-dir", default_value_t = false)]
+        delete_dir: bool,
+    },
+
+    /// Gerenciar aliases de repositórios no catálogo
+    Alias(CatalogAliasArgs),
+
+    /// Atualizar contagem de tickets abertos a partir da forja remota
+    #[command(alias = "sync-tickets", alias = "sync")]
+    UpdateTickets {
+        /// Repositórios específicos a atualizar
+        #[arg(num_args = 0..)]
+        repos: Vec<String>,
+
+        /// Atualizar todos os repositórios do catálogo
+        #[arg(short = 'a', long, default_value_t = false)]
+        all: bool,
+    },
+
+    /// Monitor interativo de CI e status de repositórios em tempo real
+    #[command(alias = "monitor")]
+    Top(CatalogTopArgs),
 }
 
 #[derive(Args, Debug, Clone)]
@@ -475,8 +604,20 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
         Some(Commands::Catalog(catalog_args)) => match catalog_args.action {
-            Some(CatalogAction::List { local }) => {
-                if let Err(e) = crate::catalog::cmd_catalog_list(cli.server.as_deref(), local) {
+            Some(CatalogAction::List(list_args)) => {
+                let filter = crate::catalog::CatalogListFilter {
+                    local_only: list_args.local,
+                    dirty: list_args.dirty,
+                    unpushed: list_args.unpushed,
+                    ci: list_args.ci,
+                    min_tickets: list_args.min_tickets,
+                    include_mirrors: list_args.include_mirrors,
+                    sort: list_args.sort,
+                    reverse: list_args.reverse,
+                };
+                if let Err(e) =
+                    crate::catalog::cmd_catalog_list_filtered(cli.server.as_deref(), &filter)
+                {
                     eprintln!("Erro: {}", e);
                     std::process::exit(1);
                 }
@@ -486,6 +627,75 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 if let Err(e) =
                     crate::catalog::cmd_catalog_scan(scan_path.as_deref(), cli.server.as_deref())
                 {
+                    eprintln!("Erro: {}", e);
+                    std::process::exit(1);
+                }
+            }
+            Some(CatalogAction::Add {
+                repo,
+                name,
+                description,
+                aliases,
+            }) => {
+                if let Err(e) = crate::catalog::cmd_catalog_add(
+                    cli.server.as_deref(),
+                    &repo,
+                    name.as_deref(),
+                    description.as_deref(),
+                    &aliases,
+                ) {
+                    eprintln!("Erro: {}", e);
+                    std::process::exit(1);
+                }
+            }
+            Some(CatalogAction::Remove { repo, delete_dir }) => {
+                if let Err(e) =
+                    crate::catalog::cmd_catalog_remove(cli.server.as_deref(), &repo, delete_dir)
+                {
+                    eprintln!("Erro: {}", e);
+                    std::process::exit(1);
+                }
+            }
+            Some(CatalogAction::Alias(alias_args)) => {
+                let op = match alias_args.action {
+                    Some(CatalogAliasAction::Add { repo, aliases }) => {
+                        crate::catalog::CatalogAliasOp::Add { repo, aliases }
+                    }
+                    Some(CatalogAliasAction::Remove { repo, aliases }) => {
+                        crate::catalog::CatalogAliasOp::Remove { repo, aliases }
+                    }
+                    Some(CatalogAliasAction::List { repo }) => {
+                        crate::catalog::CatalogAliasOp::List { repo }
+                    }
+                    None => match (alias_args.repo, alias_args.aliases.is_empty()) {
+                        (Some(repo), false) => crate::catalog::CatalogAliasOp::Add {
+                            repo,
+                            aliases: alias_args.aliases,
+                        },
+                        (repo, true) => crate::catalog::CatalogAliasOp::List { repo },
+                        (None, false) => crate::catalog::CatalogAliasOp::List { repo: None },
+                    },
+                };
+                if let Err(e) = crate::catalog::cmd_catalog_alias(cli.server.as_deref(), op) {
+                    eprintln!("Erro: {}", e);
+                    std::process::exit(1);
+                }
+            }
+            Some(CatalogAction::UpdateTickets { repos, all }) => {
+                if let Err(e) =
+                    crate::catalog::cmd_catalog_update_tickets(cli.server.as_deref(), &repos, all)
+                {
+                    eprintln!("Erro: {}", e);
+                    std::process::exit(1);
+                }
+            }
+            Some(CatalogAction::Top(top_args)) => {
+                if let Err(e) = crate::repo_top::run_catalog_top(
+                    cli.server.as_deref(),
+                    top_args.interval,
+                    top_args.filter.as_deref(),
+                    top_args.sort.as_deref(),
+                ) {
                     eprintln!("Erro: {}", e);
                     std::process::exit(1);
                 }
