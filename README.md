@@ -20,7 +20,7 @@ O **Gossnab** atua como o ponto focal de estado e coordenação de todo o ecossi
 - `GET /api/v1/catalog`: Catálogo dinâmico consolidado de todos os pacotes publicados na Banca.
 - `GET /api/v1/openapi.yaml`: Especificação OpenAPI 3.1 canônica em YAML.
 
-Para a especificação completa de contratos e modelos, consulte [docs/api-and-contracts.md](./docs/api-and-contracts.md).
+Para a especificação completa de contratos, consulte [docs/api-and-contracts.md](./docs/api-and-contracts.md); para criação de novos repositórios, veja [docs/user/scaffolding.md](./docs/user/scaffolding.md).
 
 ## 🐳 Conteinerização e Execução
 
