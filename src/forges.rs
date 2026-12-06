@@ -459,6 +459,84 @@ impl ForgeClient {
         parse_issues_json(&val, info.provider)
     }
 
+    pub fn fetch_pull_requests(
+        &self,
+        info: &RepoForgeInfo,
+        state: &str,
+        limit: usize,
+    ) -> Result<Vec<ForgeIssue>, String> {
+        let api_url = match info.provider {
+            ForgeType::Codeberg | ForgeType::Tildegit | ForgeType::Forgejo => {
+                let s = match state {
+                    "all" => "all",
+                    "closed" => "closed",
+                    _ => "open",
+                };
+                format!(
+                    "https://{}/api/v1/repos/{}/{}/pulls?state={}&limit={}",
+                    info.host, info.owner, info.repo, s, limit
+                )
+            }
+            ForgeType::GitHub => {
+                let s = match state {
+                    "all" => "all",
+                    "closed" => "closed",
+                    _ => "open",
+                };
+                format!(
+                    "https://api.github.com/repos/{}/{}/pulls?state={}&per_page={}",
+                    info.owner, info.repo, s, limit
+                )
+            }
+            ForgeType::GitLab => {
+                let s = match state {
+                    "all" => "all",
+                    "closed" => "closed",
+                    _ => "opened",
+                };
+                let enc_path = format!("{}%2F{}", info.owner, info.repo);
+                format!(
+                    "https://{}/api/v4/projects/{}/merge_requests?state={}&per_page={}",
+                    info.host, enc_path, s, limit
+                )
+            }
+        };
+
+        let mut req = self
+            .agent
+            .get(&api_url)
+            .header("User-Agent", "gossnab/1.0.0")
+            .header("Accept", "application/json");
+
+        if let Some(token) = resolve_token_for_host(&info.host, info.provider) {
+            match info.provider {
+                ForgeType::Codeberg | ForgeType::Tildegit | ForgeType::Forgejo => {
+                    req = req.header("Authorization", &format!("token {}", token));
+                }
+                ForgeType::GitHub => {
+                    req = req.header("Authorization", &format!("Bearer {}", token));
+                }
+                ForgeType::GitLab => {
+                    req = req.header("PRIVATE-TOKEN", &token);
+                }
+            }
+        }
+
+        let resp = req
+            .call()
+            .map_err(|e| format!("Failed to fetch pull requests from {}: {}", api_url, e))?;
+
+        let body_str = resp
+            .into_body()
+            .read_to_string()
+            .map_err(|e| format!("Failed to read pull requests response: {}", e))?;
+
+        let val: serde_json::Value = serde_json::from_str(&body_str)
+            .map_err(|e| format!("Failed to parse pull requests JSON: {}", e))?;
+
+        parse_pull_requests_json(&val, info.provider)
+    }
+
     pub fn fetch_single_issue(
         &self,
         info: &RepoForgeInfo,
@@ -554,11 +632,7 @@ impl ForgeClient {
             }
         };
 
-        let payload = serde_json::json!({
-            "title": title,
-            "body": body,
-            "labels": labels,
-        });
+        let payload = build_create_issue_payload(info.provider, title, body, labels);
 
         let mut req = self
             .agent
@@ -1140,6 +1214,48 @@ pub fn parse_single_issue_json(item: &serde_json::Value) -> Option<ForgeIssue> {
     })
 }
 
+pub fn build_create_issue_payload(
+    provider: ForgeType,
+    title: &str,
+    body: &str,
+    labels: &[String],
+) -> serde_json::Value {
+    let mut map = serde_json::Map::new();
+    map.insert(
+        "title".to_string(),
+        serde_json::Value::String(title.to_string()),
+    );
+    map.insert(
+        "body".to_string(),
+        serde_json::Value::String(body.to_string()),
+    );
+
+    if !labels.is_empty() {
+        match provider {
+            ForgeType::Forgejo | ForgeType::Codeberg | ForgeType::Tildegit => {
+                // Forgejo API espera array de IDs numericos em POST /issues; strings disparam HTTP 422.
+                let ids: Vec<serde_json::Value> = labels
+                    .iter()
+                    .filter_map(|s| s.trim().parse::<u64>().ok())
+                    .map(|n| serde_json::Value::Number(n.into()))
+                    .collect();
+                if !ids.is_empty() {
+                    map.insert("labels".to_string(), serde_json::Value::Array(ids));
+                }
+            }
+            ForgeType::GitHub | ForgeType::GitLab => {
+                let strs: Vec<serde_json::Value> = labels
+                    .iter()
+                    .map(|s| serde_json::Value::String(s.clone()))
+                    .collect();
+                map.insert("labels".to_string(), serde_json::Value::Array(strs));
+            }
+        }
+    }
+
+    serde_json::Value::Object(map)
+}
+
 pub fn parse_issues_json(
     val: &serde_json::Value,
     _provider: ForgeType,
@@ -1150,8 +1266,8 @@ pub fn parse_issues_json(
 
     let mut issues = Vec::new();
     for item in arr {
-        // Ignora Pull Requests em APIs como GitHub que misturam issues e PRs
-        if item.get("pull_request").is_some() {
+        // Ignora Pull Requests quando o campo `pull_request` esta presente e nao e null (Forgejo envia null para issues).
+        if item.get("pull_request").is_some_and(|v| !v.is_null()) {
             continue;
         }
         if let Some(issue) = parse_single_issue_json(item) {
@@ -1159,6 +1275,23 @@ pub fn parse_issues_json(
         }
     }
     Ok(issues)
+}
+
+pub fn parse_pull_requests_json(
+    val: &serde_json::Value,
+    _provider: ForgeType,
+) -> Result<Vec<ForgeIssue>, String> {
+    let arr = val
+        .as_array()
+        .ok_or_else(|| "Expected JSON array of pull requests".to_string())?;
+
+    let mut prs = Vec::new();
+    for item in arr {
+        if let Some(pr) = parse_single_issue_json(item) {
+            prs.push(pr);
+        }
+    }
+    Ok(prs)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

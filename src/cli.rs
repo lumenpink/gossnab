@@ -42,6 +42,10 @@ pub enum Commands {
     /// Gerenciamento de webhooks e integração contínua de repositórios
     Hook(HookArgs),
 
+    /// Gestão de forjas remotas (detecção, issues e pull requests)
+    #[command(alias = "forges")]
+    Forge(ForgeArgs),
+
     /// Provisiona um novo repositório padronizado sob a norma GOST
     #[command(alias = "init")]
     New(NewArgs),
@@ -158,6 +162,40 @@ pub enum HookAction {
 }
 
 #[derive(Args, Debug, Clone)]
+pub struct ForgeArgs {
+    #[command(subcommand)]
+    pub action: Option<ForgeAction>,
+}
+
+#[derive(Subcommand, Debug, Clone)]
+pub enum ForgeAction {
+    /// Detectar forja remota e exibir metadados de conexão
+    Detect,
+
+    /// Listar issues remotas do repositório
+    Issues {
+        /// Estado das issues (open, closed, all)
+        #[arg(short, long, default_value = "open")]
+        state: String,
+
+        /// Limite máximo de issues
+        #[arg(short, long, default_value_t = 30)]
+        limit: usize,
+    },
+
+    /// Listar pull requests remotos do repositório
+    Prs {
+        /// Estado dos PRs (open, closed, all)
+        #[arg(short, long, default_value = "open")]
+        state: String,
+
+        /// Limite máximo de PRs
+        #[arg(short, long, default_value_t = 30)]
+        limit: usize,
+    },
+}
+
+#[derive(Args, Debug, Clone)]
 pub struct DivanArgs {
     /// Demanda ou descrição do problema a triar
     pub prompt: Vec<String>,
@@ -217,10 +255,11 @@ pub enum TicketAction {
         labels: Vec<String>,
     },
 
-    /// Fechar ticket existente na forja
+    /// Fechar um ou mais tickets existentes na forja
     Close {
-        /// Número do ticket
-        number: u64,
+        /// Números dos tickets a fechar
+        #[arg(required = true, num_args = 1..)]
+        numbers: Vec<u64>,
 
         /// Comentário de encerramento opcional
         #[arg(short, long)]
@@ -272,8 +311,9 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     std::process::exit(1);
                 }
             }
-            Some(TicketAction::Close { number, comment }) => {
-                if let Err(e) = crate::tickets::cmd_ticket_close(&root, number, comment.as_deref())
+            Some(TicketAction::Close { numbers, comment }) => {
+                if let Err(e) =
+                    crate::tickets::cmd_ticket_close_batch(&root, &numbers, comment.as_deref())
                 {
                     eprintln!("Erro: {}", e);
                     std::process::exit(1);
@@ -370,6 +410,27 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
         }
+        Some(Commands::Forge(forge_args)) => match forge_args.action.unwrap_or(ForgeAction::Detect)
+        {
+            ForgeAction::Detect => {
+                if let Err(e) = crate::tickets::cmd_forge_detect(&root) {
+                    eprintln!("Erro: {}", e);
+                    std::process::exit(1);
+                }
+            }
+            ForgeAction::Issues { state, limit } => {
+                if let Err(e) = crate::tickets::cmd_forge_issues(&root, &state, limit) {
+                    eprintln!("Erro: {}", e);
+                    std::process::exit(1);
+                }
+            }
+            ForgeAction::Prs { state, limit } => {
+                if let Err(e) = crate::tickets::cmd_forge_prs(&root, &state, limit) {
+                    eprintln!("Erro: {}", e);
+                    std::process::exit(1);
+                }
+            }
+        },
         Some(Commands::New(new_args)) => {
             let opts = crate::scaffold::ScaffoldOptions {
                 name: new_args.name,

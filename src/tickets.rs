@@ -151,19 +151,105 @@ pub fn cmd_ticket_close(
     issue_number: u64,
     comment: Option<&str>,
 ) -> Result<(), String> {
-    let forge = detect_forge_from_dir(root)?;
-    let client = ForgeClient::new();
+    cmd_ticket_close_batch(root, &[issue_number], comment)
+}
 
-    if let Some(c) = comment {
-        let _ = client.create_comment(&forge, issue_number, c);
+pub fn cmd_ticket_close_batch(
+    root: &Path,
+    issue_numbers: &[u64],
+    comment: Option<&str>,
+) -> Result<(), String> {
+    if issue_numbers.is_empty() {
+        return Err("Informe ao menos um número de ticket para fechar.".to_string());
     }
 
-    client.close_issue(&forge, issue_number)?;
+    let forge = detect_forge_from_dir(root)?;
+    let client = ForgeClient::new();
+    let mut errors = Vec::new();
+
+    for &issue_number in issue_numbers {
+        if let Some(c) = comment {
+            if let Err(e) = client.create_comment(&forge, issue_number, c) {
+                eprintln!(
+                    "  ! Aviso: falha ao comentar no ticket #{}: {}",
+                    issue_number, e
+                );
+            }
+        }
+
+        match client.close_issue(&forge, issue_number) {
+            Ok(()) => println!(
+                "✓ Ticket #{} fechado com sucesso na forja {}.",
+                issue_number,
+                forge.forge_name()
+            ),
+            Err(e) => {
+                eprintln!("✗ Falha ao fechar ticket #{}: {}", issue_number, e);
+                errors.push(format!("#{}: {}", issue_number, e));
+            }
+        }
+    }
+
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "Falha ao fechar {} ticket(s): {}",
+            errors.len(),
+            errors.join("; ")
+        ))
+    }
+}
+
+pub fn cmd_forge_detect(root: &Path) -> Result<(), String> {
+    let forge = detect_forge_from_dir(root)?;
+    let token_configured =
+        crate::forges::resolve_token_for_host(&forge.host, forge.provider).is_some();
+
+    println!("★ [GOSSNAB FORGE] Forja Remota Detectada:");
     println!(
-        "✓ Ticket #{} fechado com sucesso na forja {}.",
-        issue_number,
-        forge.forge_name()
+        "  • Provedor : {} ({:?})",
+        forge.forge_name(),
+        forge.provider
     );
+    println!("  • Host     : {}", forge.host);
+    println!("  • Slug     : {}/{}", forge.owner, forge.repo);
+    println!("  • URL      : {}", forge.repo_url());
+    println!("  • API Base : {}", forge.api_base_url());
+    println!(
+        "  • Token    : {}",
+        if token_configured {
+            "configurado"
+        } else {
+            "ausente"
+        }
+    );
+    Ok(())
+}
+
+pub fn cmd_forge_issues(root: &Path, state: &str, limit: usize) -> Result<(), String> {
+    cmd_ticket_list(root, state, limit)
+}
+
+pub fn cmd_forge_prs(root: &Path, state: &str, limit: usize) -> Result<(), String> {
+    let forge = detect_forge_from_dir(root)?;
+    let client = ForgeClient::new();
+    let prs = client.fetch_pull_requests(&forge, state, limit)?;
+
+    println!(
+        "★ [GOSSNAB FORGE] Pull Requests em {} ({}/{}):",
+        forge.forge_name(),
+        forge.owner,
+        forge.repo
+    );
+    if prs.is_empty() {
+        println!("  Nenhum PR encontrado com estado '{}'.", state);
+        return Ok(());
+    }
+
+    for pr in &prs {
+        println!("  #{} [{}] {}", pr.number, pr.state, pr.title);
+    }
     Ok(())
 }
 

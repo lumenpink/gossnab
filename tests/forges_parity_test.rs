@@ -28,7 +28,11 @@ fn test_parse_issues_json_keeps_forgejo_issues_with_null_pull_request() {
     ]);
 
     let issues = parse_issues_json(&payload, ForgeType::Forgejo).unwrap();
-    assert_eq!(issues.len(), 1, "Forgejo issue with pull_request: null must NOT be skipped");
+    assert_eq!(
+        issues.len(),
+        1,
+        "Forgejo issue with pull_request: null must NOT be skipped"
+    );
     assert_eq!(issues[0].number, 65);
 }
 
@@ -52,12 +56,7 @@ fn test_parse_pull_requests_json_extracts_prs() {
 
 #[test]
 fn test_build_create_issue_payload_omits_empty_or_string_labels_on_forgejo() {
-    let empty_payload = build_create_issue_payload(
-        ForgeType::Forgejo,
-        "feat: teste",
-        "corpo",
-        &[],
-    );
+    let empty_payload = build_create_issue_payload(ForgeType::Forgejo, "feat: teste", "corpo", &[]);
     assert!(
         empty_payload.get("labels").is_none(),
         "Forgejo payload must omit empty labels array"
@@ -117,9 +116,17 @@ fn test_cli_parses_forge_subcommands_and_batch_ticket_close() {
         other => panic!("Expected Forge prs, got {:?}", other),
     }
 
-    let close_cli =
-        Cli::try_parse_from(["gossnab", "ticket", "close", "10", "11", "12", "-c", "batch done"])
-            .unwrap();
+    let close_cli = Cli::try_parse_from([
+        "gossnab",
+        "ticket",
+        "close",
+        "10",
+        "11",
+        "12",
+        "-c",
+        "batch done",
+    ])
+    .unwrap();
     match close_cli.command {
         Some(Commands::Ticket(args)) => match args.action {
             Some(TicketAction::Close { numbers, comment }) => {
