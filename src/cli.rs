@@ -55,17 +55,45 @@ pub struct NewArgs {
     /// Nome do repositório/projeto
     pub name: String,
 
-    /// Linguagem do projeto (rust, python, ts, generic)
+    /// Linguagem do projeto (rust, python, ts, shell, generic)
     #[arg(short = 'l', long, default_value = "rust")]
     pub lang: String,
 
-    /// Licença SPDX (GPL-3.0, MIT, Apache-2.0)
+    /// Licença SPDX (GPL-3.0, AGPL-3.0, Apache-2.0, CC-BY-SA-4.0, MIT)
     #[arg(long, default_value = "GPL-3.0")]
     pub license: String,
 
     /// Diretório de destino
     #[arg(short = 'd', long)]
     pub dir: Option<PathBuf>,
+
+    /// Descrição curta do projeto
+    #[arg(long)]
+    pub desc: Option<String>,
+
+    /// Perfil normativo GOST (ex: lilya, kollontai ou URL base)
+    #[arg(long)]
+    pub profile: Option<String>,
+
+    /// Versão do perfil normativo (padrão: 2.2.0)
+    #[arg(long = "profile-version")]
+    pub profile_version: Option<String>,
+
+    /// Tipo de site/aplicação no metadata.json (app, library, service, doc)
+    #[arg(long = "site-type")]
+    pub site_type: Option<String>,
+
+    /// Proprietária na forja primária (padrão: lumen)
+    #[arg(long)]
+    pub owner: Option<String>,
+
+    /// Não executar 'cccp gost assemble' após criar o repositório
+    #[arg(long = "no-assemble", default_value_t = false)]
+    pub no_assemble: bool,
+
+    /// Não instalar hooks Git via 'cccp hook --install'
+    #[arg(long = "no-hooks", default_value_t = false)]
+    pub no_hooks: bool,
 }
 
 #[derive(Args, Debug, Clone, Default)]
@@ -348,7 +376,13 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 lang: new_args.lang,
                 license: new_args.license,
                 target_dir: new_args.dir,
-                profile_url: None,
+                profile_url: new_args.profile,
+                profile_version: new_args.profile_version,
+                desc: new_args.desc,
+                site_type: new_args.site_type,
+                owner: new_args.owner,
+                run_assemble: !new_args.no_assemble,
+                install_hooks: !new_args.no_hooks,
             };
             if let Err(e) = crate::scaffold::cmd_new(&opts) {
                 eprintln!("Erro no provisionamento: {}", e);

@@ -1,16 +1,31 @@
 //! Gossnab Repository Scaffolding Engine
-//! Provisions standard GOST-compliant repositories with canonical rules, profile, and structure.
+//! Provisions standard GOST v3 / Lilya-compliant repositories with `.gost/profile.toml` SSOT.
 
+use serde::Serialize;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
+pub const DEFAULT_PROFILE_URL: &str = "https://lilya.2lp.in";
+pub const DEFAULT_PROFILE_VERSION: &str = "2.2.0";
+pub const DEFAULT_OWNER: &str = "lumen";
+pub const DEFAULT_FORGE_DOMAIN: &str = "gambi.2lp.in";
+pub const DEFAULT_MIRROR_OWNER: &str = "lumenpink";
+pub const DEFAULT_VERSION_CONTENT: &str = "0.1.0-dev.1\n";
+
+#[derive(Debug, Clone)]
 pub struct ScaffoldOptions {
     pub name: String,
     pub lang: String,
     pub license: String,
     pub target_dir: Option<PathBuf>,
     pub profile_url: Option<String>,
+    pub profile_version: Option<String>,
+    pub desc: Option<String>,
+    pub site_type: Option<String>,
+    pub owner: Option<String>,
+    pub run_assemble: bool,
+    pub install_hooks: bool,
 }
 
 impl Default for ScaffoldOptions {
@@ -20,9 +35,463 @@ impl Default for ScaffoldOptions {
             lang: "rust".to_string(),
             license: "GPL-3.0".to_string(),
             target_dir: None,
-            profile_url: Some("https://gambi.2lp.in/lumen/gost-profile-lilya".to_string()),
+            profile_url: Some(DEFAULT_PROFILE_URL.to_string()),
+            profile_version: Some(DEFAULT_PROFILE_VERSION.to_string()),
+            desc: None,
+            site_type: Some("app".to_string()),
+            owner: Some(DEFAULT_OWNER.to_string()),
+            run_assemble: true,
+            install_hooks: true,
         }
     }
+}
+
+#[derive(Serialize)]
+struct GostProfileToml {
+    url: String,
+    version: String,
+    languages: Vec<String>,
+}
+
+/// Resolves profile aliases (`lilya`, `lumen`, `kollontai`) or URLs to a canonical base URL.
+pub fn resolve_profile_url(input: &str) -> String {
+    let trimmed = input.trim();
+    if trimmed.is_empty()
+        || trimmed.eq_ignore_ascii_case("lilya")
+        || trimmed.eq_ignore_ascii_case("lumen")
+        || trimmed.eq_ignore_ascii_case("default")
+    {
+        return DEFAULT_PROFILE_URL.to_string();
+    }
+    if trimmed.eq_ignore_ascii_case("kollontai") {
+        return "https://kollontai.2lp.in".to_string();
+    }
+    trimmed
+        .strip_suffix("/profile.md")
+        .unwrap_or(trimmed)
+        .trim_end_matches('/')
+        .to_string()
+}
+
+/// Generates complete SPDX license text accepted by GOST / KOLLONTAI-017.
+pub fn generate_license_text(spdx: &str, project_name: &str) -> String {
+    let year = "2026";
+
+    match spdx.trim() {
+        "GPL-3.0" | "GPLv3" => format!(
+            "GNU GENERAL PUBLIC LICENSE\n\
+             Version 3, 29 June 2007\n\n\
+             Copyright (C) {} {}\n\n\
+             This program is free software: you can redistribute it and/or modify\n\
+             it under the terms of the GNU General Public License as published by\n\
+             the Free Software Foundation, either version 3 of the License, or\n\
+             (at your option) any later version.\n\n\
+             This program is distributed in the hope that it will be useful,\n\
+             but WITHOUT ANY WARRANTY; without even the implied warranty of\n\
+             MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the\n\
+             GNU General Public License for more details.\n",
+            year, project_name
+        ),
+        "AGPL-3.0" | "AGPLv3" => format!(
+            "GNU AFFERO GENERAL PUBLIC LICENSE\n\
+             Version 3, 19 November 2007\n\n\
+             Copyright (C) {} {}\n\n\
+             This program is free software: you can redistribute it and/or modify\n\
+             it under the terms of the GNU Affero General Public License as published by\n\
+             the Free Software Foundation, either version 3 of the License, or\n\
+             (at your option) any later version.\n",
+            year, project_name
+        ),
+        "Apache-2.0" | "Apache" => format!(
+            "Apache License\n\
+             Version 2.0, January 2004\n\
+             http://www.apache.org/licenses/\n\n\
+             Copyright {} {}\n\n\
+             Licensed under the Apache License, Version 2.0 (the \"License\");\n\
+             you may not use this file except in compliance with the License.\n\
+             You may obtain a copy of the License at\n\n\
+                 http://www.apache.org/licenses/LICENSE-2.0\n\n\
+             Unless required by applicable law or agreed to in writing, software\n\
+             distributed under the License is distributed on an \"AS IS\" BASIS,\n\
+             WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.\n\
+             See the License for the specific language governing permissions and\n\
+             limitations under the License.\n",
+            year, project_name
+        ),
+        "CC-BY-SA-4.0" | "CC-BY-SA" => {
+            "Creative Commons Attribution-ShareAlike 4.0 International (CC-BY-SA 4.0)\n\n\
+             You are free to:\n\
+             - Share — copy and redistribute the material in any medium or format\n\
+             - Adapt — remix, transform, and build upon the material for any purpose, even commercially.\n\n\
+             Under the following terms:\n\
+             - Attribution — You must give appropriate credit, provide a link to the license,\n\
+               and indicate if changes were made.\n\
+             - ShareAlike — If you remix, transform, or build upon the material, you must\n\
+               distribute your contributions under the same license as the original.\n"
+                .to_string()
+        }
+        "MIT" => format!(
+            "MIT License\n\n\
+             Copyright (c) {} {}\n\n\
+             Permission is hereby granted, free of charge, to any person obtaining a copy\n\
+             of this software and associated documentation files (the \"Software\"), to deal\n\
+             in the Software without restriction, including without limitation the rights\n\
+             to use, copy, modify, merge, publish, distribute, sublicense, and/or sell\n\
+             copies of the Software, and to permit persons to whom the Software is\n\
+             furnished to do so, subject to the following conditions:\n\n\
+             The above copyright notice and this permission notice shall be included in all\n\
+             copies or substantial portions of the Software.\n\n\
+             THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\n\
+             IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\n\
+             FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\n\
+             AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\n\
+             LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\n\
+             OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\n\
+             SOFTWARE.\n",
+            year, project_name
+        ),
+        _ => format!(
+            "Software License: {}\nCopyright (c) {} {}\n",
+            spdx, year, project_name
+        ),
+    }
+}
+
+fn normalized_languages(raw_lang: &str) -> Vec<String> {
+    let items: Vec<String> = raw_lang
+        .split(',')
+        .map(|s| s.trim().to_lowercase())
+        .map(|s| match s.as_str() {
+            "ts" | "js" | "typescript" => "javascript".to_string(),
+            _ => s,
+        })
+        .filter(|s| !s.is_empty() && s != "generic" && s != "none")
+        .collect();
+    if items.is_empty() {
+        vec!["shell".to_string()]
+    } else {
+        items
+    }
+}
+
+fn write_gost_anatomy(
+    root: &Path,
+    opts: &ScaffoldOptions,
+    desc: &str,
+    owner: &str,
+) -> Result<(), String> {
+    let gost_dir = root.join(".gost");
+    fs::create_dir_all(&gost_dir).map_err(|e| e.to_string())?;
+
+    let prof_url = resolve_profile_url(opts.profile_url.as_deref().unwrap_or(DEFAULT_PROFILE_URL));
+    let prof_ver = opts
+        .profile_version
+        .as_deref()
+        .filter(|v| !v.trim().is_empty())
+        .unwrap_or(DEFAULT_PROFILE_VERSION)
+        .to_string();
+    let langs = normalized_languages(&opts.lang);
+
+    let profile_toml = toml::to_string_pretty(&GostProfileToml {
+        url: prof_url,
+        version: prof_ver,
+        languages: langs.clone(),
+    })
+    .map_err(|e| format!("Falha ao serializar .gost/profile.toml: {}", e))?;
+    fs::write(gost_dir.join("profile.toml"), profile_toml).map_err(|e| e.to_string())?;
+
+    let site_type = opts
+        .site_type
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or("app");
+
+    let metadata = serde_json::json!({
+        "schema_version": "1.0.0",
+        "slug": opts.name,
+        "title": opts.name,
+        "site_type": site_type,
+        "tagline": desc,
+        "summary": desc,
+        "abstract": format!("Projeto {} estruturado conforme a norma GOST v3 e o perfil Lilya.", opts.name),
+        "tags": ["gost", "gosplan", langs[0], "transfeminist"],
+        "icon": "📦",
+        "theme": {
+            "bg_color": "#1e1e2e",
+            "accent_color": "#cba6f7"
+        }
+    });
+    let meta_json = serde_json::to_string_pretty(&metadata)
+        .map_err(|e| format!("Falha ao serializar .gost/metadata.json: {}", e))?;
+    fs::write(gost_dir.join("metadata.json"), format!("{}\n", meta_json))
+        .map_err(|e| e.to_string())?;
+
+    let delivery_toml = format!(
+        "# Manifesto Declarativo de Entrega Contínua (CD) — {}\n\
+         # Princípio de presença ativa (GOST v3)\n\n\
+         [sites]\n\
+         target = \"cloudflare-pages\"\n\
+         domain = \"{}.2lp.in\"\n\
+         dir = \"site\"\n",
+        opts.name, opts.name
+    );
+    fs::write(gost_dir.join("delivery.toml"), delivery_toml).map_err(|e| e.to_string())?;
+
+    let cccprc = format!(
+        "agent_var_lang = portuguese\n\
+         primary_forge_type = forgejo\n\
+         primary_forge_domain = {}\n\
+         primary_owner = {}\n\
+         primary_repo = {}\n\
+         primary_ssh_url = git@{}:{}/{}.git\n\
+         mirrors = codeberg,github\n\
+         mirror_owner = {}\n",
+        DEFAULT_FORGE_DOMAIN,
+        owner,
+        opts.name,
+        DEFAULT_FORGE_DOMAIN,
+        owner,
+        opts.name,
+        DEFAULT_MIRROR_OWNER
+    );
+    fs::write(root.join(".cccprc"), cccprc).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+fn write_common_files(
+    root: &Path,
+    opts: &ScaffoldOptions,
+    desc: &str,
+    prof_ver: &str,
+) -> Result<(), String> {
+    fs::write(root.join("VERSION"), DEFAULT_VERSION_CONTENT).map_err(|e| e.to_string())?;
+
+    let changelog = "# Changelog\n\n\
+        All notable changes to this project will be documented in this file.\n\n\
+        The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),\n\
+        and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).\n\n\
+        ## [Unreleased]\n\n\
+        ### Added\n\
+        - Inicialização do repositório em conformidade com a norma GOST v3.\n";
+    fs::write(root.join("CHANGELOG.md"), changelog).map_err(|e| e.to_string())?;
+
+    let license_text = generate_license_text(&opts.license, &opts.name);
+    fs::write(root.join("LICENSE"), license_text).map_err(|e| e.to_string())?;
+
+    let editorconfig = "root = true\n\n\
+        [*]\n\
+        charset = utf-8\n\
+        end_of_line = lf\n\
+        insert_final_newline = true\n\
+        trim_trailing_whitespace = true\n\
+        indent_style = space\n\
+        indent_size = 4\n\n\
+        [*.md]\n\
+        trim_trailing_whitespace = false\n";
+    fs::write(root.join(".editorconfig"), editorconfig).map_err(|e| e.to_string())?;
+
+    let stack_ignores = match opts.lang.to_lowercase().as_str() {
+        "rust" => "/target/\n**/*.rs.bk\n",
+        "python" => "__pycache__/\n*.py[cod]\n.venv/\n",
+        "ts" | "js" | "javascript" | "typescript" => "/node_modules/\n/dist/\n/build/\n",
+        _ => "/target/\n/build/\n/dist/\n",
+    };
+    let gitignore = format!(
+        "# Dependências e artefatos de compilação\n\
+         {stack_ignores}\n\
+         # Caches e arquivos locais\n\
+         .cache/\n\
+         .local/\n\
+         .env\n\
+         *.tmp\n\
+         *.log\n\
+         .DS_Store\n\n\
+         # Metadados de agentes locais\n\
+         .antigravity/\n"
+    );
+    fs::write(root.join(".gitignore"), gitignore).map_err(|e| e.to_string())?;
+
+    let readme = format!(
+        "# {}\n\n\
+         {}\n\n\
+         ## Conformidade GOST\n\n\
+         Este projeto adota a norma **[GOST](https://gost.2lp.in)** e o perfil **[Lilya](https://lilya.2lp.in)** (`{}`).\n\
+         - **Linguagens:** `{}`\n\
+         - **Licença:** `{}`\n\n\
+         ```bash\n\
+         cccp check --strict\n\
+         ```\n\n\
+         Desenvolvido com carinho travesti e rigor de engenharia no ecossistema [lumen.pink](https://lumen.pink).\n",
+        opts.name, desc, prof_ver, opts.lang, opts.license
+    );
+    fs::write(root.join("README.md"), readme).map_err(|e| e.to_string())?;
+
+    let site_dir = root.join("site");
+    fs::create_dir_all(&site_dir).map_err(|e| e.to_string())?;
+    let headers = "/*\n  X-Content-Type-Options: nosniff\n  X-Frame-Options: DENY\n  Referrer-Policy: strict-origin-when-cross-origin\n";
+    fs::write(site_dir.join("_headers"), headers).map_err(|e| e.to_string())?;
+
+    let index_html = format!(
+        "<!DOCTYPE html>\n\
+         <html lang=\"pt-BR\">\n\
+         <head>\n\
+           <meta charset=\"UTF-8\">\n\
+           <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n\
+           <title>{0} — Documentação</title>\n\
+           <style>\n\
+             body {{ font-family: monospace, sans-serif; max-width: 800px; margin: 40px auto; padding: 0 20px; background: #1e1e2e; color: #cdd6f4; line-height: 1.6; }}\n\
+             a {{ color: #cba6f7; }}\n\
+           </style>\n\
+         </head>\n\
+         <body>\n\
+           <h1>{0}</h1>\n\
+           <p>{1}</p>\n\
+           <footer>\n\
+             <p>Licença {2} · <a href=\"https://travesti.2lp.in/\">travesti.2lp.in</a> · <a href=\"https://lumen.pink\">lumen.pink</a></p>\n\
+           </footer>\n\
+         </body>\n\
+         </html>\n",
+        opts.name, desc, opts.license
+    );
+    fs::write(site_dir.join("index.html"), index_html).map_err(|e| e.to_string())?;
+
+    let workflows_dir = root.join(".forgejo/workflows");
+    fs::create_dir_all(&workflows_dir).map_err(|e| e.to_string())?;
+    let ci_steps = match opts.lang.to_lowercase().as_str() {
+        "rust" => {
+            "      - name: Format Check\n        run: cargo fmt --check\n\
+             \n      - name: Clippy Check (Zero Warnings)\n        run: cargo clippy --all-targets -- -D warnings\n\
+             \n      - name: Run Tests\n        run: cargo test --all-targets\n"
+        }
+        "python" => {
+            "      - name: Format Check\n        run: black --check .\n\
+             \n      - name: Run Tests\n        run: pytest\n"
+        }
+        "ts" | "js" | "javascript" | "typescript" => {
+            "      - name: Format Check\n        run: npx prettier --check .\n\
+             \n      - name: Run Tests\n        run: npm test\n"
+        }
+        _ => {
+            "      - name: Format Check\n        run: npx prettier --check site/ README.md\n"
+        }
+    };
+    let ci_yml = format!(
+        "name: CI\n\n\
+         on:\n\
+           push:\n\
+             branches: [main]\n\
+           pull_request:\n\
+             branches: [main]\n\n\
+         concurrency:\n\
+           group: ${{{{ github.workflow }}}}-${{{{ github.ref }}}}\n\
+           cancel-in-progress: true\n\n\
+         jobs:\n\
+           check:\n\
+             runs-on: ubuntu-latest\n\
+             steps:\n\
+               - uses: https://{0}/actions/checkout@v4\n\
+         {1}\n\
+               - name: GOST Compliance Audit\n\
+                 run: |\n\
+                   if command -v cccp >/dev/null 2>&1; then\n\
+                     cccp check --strict\n\
+                   fi\n",
+        DEFAULT_FORGE_DOMAIN, ci_steps
+    );
+    fs::write(workflows_dir.join("ci.yml"), ci_yml).map_err(|e| e.to_string())?;
+
+    Ok(())
+}
+
+fn write_stack_files(root: &Path, opts: &ScaffoldOptions, desc: &str) -> Result<(), String> {
+    match opts.lang.to_lowercase().as_str() {
+        "rust" => {
+            let cargo_toml = format!(
+                "[package]\n\
+                 name = \"{}\"\n\
+                 version = \"0.1.0-dev.1\"\n\
+                 edition = \"2024\"\n\
+                 description = \"{}\"\n\
+                 license = \"{}\"\n\n\
+                 [dependencies]\n\n\
+                 [profile.release]\n\
+                 opt-level = 3\n\
+                 lto = \"fat\"\n\
+                 codegen-units = 1\n\
+                 panic = \"abort\"\n\
+                 strip = true\n",
+                opts.name, desc, opts.license
+            );
+            fs::write(root.join("Cargo.toml"), cargo_toml).map_err(|e| e.to_string())?;
+
+            let src_dir = root.join("src");
+            fs::create_dir_all(&src_dir).map_err(|e| e.to_string())?;
+            let lib_rs = format!(
+                "//! {}\n\n\
+                 pub const VERSION: &str = env!(\"CARGO_PKG_VERSION\");\n\n\
+                 pub fn hello() -> &'static str {{\n    \"Hello, Gosplan!\"\n}}\n",
+                opts.name
+            );
+            fs::write(src_dir.join("lib.rs"), lib_rs).map_err(|e| e.to_string())?;
+        }
+        "python" => {
+            let pkg_name = opts.name.replace('-', "_");
+            let pyproject = format!(
+                "[project]\n\
+                 name = \"{}\"\n\
+                 version = \"0.1.0.dev1\"\n\
+                 description = \"{}\"\n\
+                 license = {{ text = \"{}\" }}\n\
+                 requires-python = \">=3.12\"\n",
+                opts.name, desc, opts.license
+            );
+            fs::write(root.join("pyproject.toml"), pyproject).map_err(|e| e.to_string())?;
+
+            let pkg_dir = root.join("src").join(&pkg_name);
+            fs::create_dir_all(&pkg_dir).map_err(|e| e.to_string())?;
+            fs::write(
+                pkg_dir.join("__init__.py"),
+                format!("\"\"\"{}.\"\"\"\n\n__version__ = \"0.1.0-dev.1\"\n", opts.name),
+            )
+            .map_err(|e| e.to_string())?;
+        }
+        "ts" | "js" | "javascript" | "typescript" => {
+            let package_json = serde_json::json!({
+                "name": opts.name,
+                "version": "0.1.0-dev.1",
+                "description": desc,
+                "license": opts.license,
+                "type": "module",
+                "scripts": {
+                    "test": "node --test"
+                }
+            });
+            let serialized = serde_json::to_string_pretty(&package_json)
+                .map_err(|e| format!("Falha ao serializar package.json: {}", e))?;
+            fs::write(root.join("package.json"), format!("{}\n", serialized))
+                .map_err(|e| e.to_string())?;
+
+            let src_dir = root.join("src");
+            fs::create_dir_all(&src_dir).map_err(|e| e.to_string())?;
+            fs::write(
+                src_dir.join("index.ts"),
+                format!("export const VERSION = \"0.1.0-dev.1\";\n"),
+            )
+            .map_err(|e| e.to_string())?;
+        }
+        "shell" => {
+            let bin_dir = root.join("bin");
+            fs::create_dir_all(&bin_dir).map_err(|e| e.to_string())?;
+            let script = format!(
+                "#!/usr/bin/env sh\nset -eu\n# {}\necho \"Hello, Gosplan!\"\n",
+                opts.name
+            );
+            fs::write(bin_dir.join(format!("{}.sh", opts.name)), script)
+                .map_err(|e| e.to_string())?;
+        }
+        _ => {}
+    }
+    Ok(())
 }
 
 pub fn scaffold_repository(opts: &ScaffoldOptions) -> Result<PathBuf, String> {
@@ -41,7 +510,6 @@ pub fn scaffold_repository(opts: &ScaffoldOptions) -> Result<PathBuf, String> {
     fs::create_dir_all(&root)
         .map_err(|e| format!("Falha ao criar diretório '{}': {}", root.display(), e))?;
 
-    // 1. Inicializa repositório Git
     let init_res = Command::new("git")
         .args(["init", "-b", "main"])
         .current_dir(&root)
@@ -52,71 +520,50 @@ pub fn scaffold_repository(opts: &ScaffoldOptions) -> Result<PathBuf, String> {
         return Err("Falha ao inicializar repositório Git".to_string());
     }
 
-    // 2. Cria estrutura canônica .rules/profile.toml
-    let rules_dir = root.join(".rules");
-    fs::create_dir_all(&rules_dir).map_err(|e| e.to_string())?;
-
-    let prof_url = opts
-        .profile_url
+    let desc = opts
+        .desc
         .as_deref()
-        .unwrap_or("https://gambi.2lp.in/lumen/gost-profile-lilya");
+        .filter(|d| !d.trim().is_empty())
+        .unwrap_or("Repositório provisionado sob conformidade com a norma GOST v3.");
+    let owner = opts
+        .owner
+        .as_deref()
+        .filter(|o| !o.trim().is_empty())
+        .unwrap_or(DEFAULT_OWNER);
+    let prof_ver = opts
+        .profile_version
+        .as_deref()
+        .filter(|v| !v.trim().is_empty())
+        .unwrap_or(DEFAULT_PROFILE_VERSION);
 
-    let profile_toml = format!(
-        "[profile]\nname = \"lilya\"\nurl = \"{}\"\nversion = \"1.0.0\"\n",
-        prof_url
-    );
-    fs::write(rules_dir.join("profile.toml"), profile_toml).map_err(|e| e.to_string())?;
-
-    // 3. VERSION inicial
-    fs::write(root.join("VERSION"), "0.1.0-dev.1\n").map_err(|e| e.to_string())?;
-
-    // 4. LICENSE
-    let license_content = format!(
-        "{}\n\nCopyright (c) 2026 Lumen Pink (Baquara) <hi@lumen.pink>\n\nDistributed under the terms of {}\n",
-        opts.license, opts.license
-    );
-    fs::write(root.join("LICENSE"), license_content).map_err(|e| e.to_string())?;
-
-    // 5. .gitignore
-    let gitignore = match opts.lang.as_str() {
-        "rust" => "/target\nCargo.lock\n**/*.rs.bk\n.local\n.env\n",
-        "python" => "__pycache__/\n*.py[cod]\n.venv/\n.env\n",
-        _ => "target/\nbuild/\ndist/\n.env\n",
-    };
-    fs::write(root.join(".gitignore"), gitignore).map_err(|e| e.to_string())?;
-
-    // 6. .editorconfig
-    let editorconfig = "root = true\n\n[*]\nindent_style = space\nindent_size = 4\nend_of_line = lf\ncharset = utf-8\ntrim_trailing_whitespace = true\ninsert_final_newline = true\n";
-    fs::write(root.join(".editorconfig"), editorconfig).map_err(|e| e.to_string())?;
-
-    // 7. README.md
-    let readme = format!(
-        "# {}\n\nRepositório provisionado sob conformidade com a norma GOST.\n",
-        opts.name
-    );
-    fs::write(root.join("README.md"), readme).map_err(|e| e.to_string())?;
-
-    // 8. Scaffolding de linguagem
-    if opts.lang == "rust" {
-        let cargo_toml = format!(
-            "[package]\nname = \"{}\"\nversion = \"0.1.0-dev.1\"\nedition = \"2021\"\nlicense = \"{}\"\n\n[dependencies]\n",
-            opts.name, opts.license
-        );
-        fs::write(root.join("Cargo.toml"), cargo_toml).map_err(|e| e.to_string())?;
-
-        let src_dir = root.join("src");
-        fs::create_dir_all(&src_dir).map_err(|e| e.to_string())?;
-        fs::write(
-            src_dir.join("lib.rs"),
-            format!(
-                "//! {}\n\npub fn hello() -> &'static str {{\n    \"Hello, Gosplan!\"\n}}\n",
-                opts.name
-            ),
-        )
-        .map_err(|e| e.to_string())?;
-    }
+    write_gost_anatomy(&root, opts, desc, owner)?;
+    write_common_files(&root, opts, desc, prof_ver)?;
+    write_stack_files(&root, opts, desc)?;
 
     Ok(root)
+}
+
+fn run_cccp_step(root: &Path, args: &[&str], label: &str) {
+    match Command::new("cccp").arg("-C").arg(root).args(args).output() {
+        Ok(out) if out.status.success() => {
+            println!("  ✓ {}", label);
+        }
+        Ok(out) => {
+            let err = String::from_utf8_lossy(&out.stderr);
+            eprintln!(
+                "  ! Aviso ao executar '{}' ({}): {}",
+                label,
+                out.status,
+                err.trim()
+            );
+        }
+        Err(e) => {
+            eprintln!(
+                "  ! Aviso: 'cccp' não disponível para '{}' ({}). Execute manualmente depois.",
+                label, e
+            );
+        }
+    }
 }
 
 pub fn cmd_new(opts: &ScaffoldOptions) -> Result<(), String> {
@@ -127,12 +574,21 @@ pub fn cmd_new(opts: &ScaffoldOptions) -> Result<(), String> {
         lang = opts.lang
     );
     let path = scaffold_repository(opts)?;
+
+    if opts.run_assemble {
+        run_cccp_step(&path, &["gost", "assemble"], "cccp gost assemble");
+    }
+    if opts.install_hooks {
+        run_cccp_step(&path, &["hook", "--install", "--force"], "cccp hook --install");
+    }
+
     println!(
         "✓ Repositório provisionado com sucesso em: {}",
         path.display()
     );
     println!("  Próximos passos:");
     println!("    cd {}", path.display());
-    println!("    cccp ticket list");
+    println!("    cccp check --strict");
+    println!("    gossnab ticket list");
     Ok(())
 }
