@@ -80,7 +80,7 @@ pub struct NewArgs {
     #[arg(long)]
     pub profile: Option<String>,
 
-    /// Versão do perfil normativo (padrão: 2.2.0)
+    /// Versão do perfil normativo (padrão: 2.3.0)
     #[arg(long = "profile-version")]
     pub profile_version: Option<String>,
 

@@ -1,11 +1,11 @@
 # Provisionamento de Repositórios (`gossnab new`)
 
-O comando `gossnab new` (alias `gossnab init`) cria um novo repositório local já estruturado sob a norma **GOST v3** e o perfil **Lilya 2.2.0**, pronto para aprovação em `cccp check --strict` desde o primeiro commit. Ao final do provisionamento local, ele aciona `cccp gost setup` e `cccp hook --install --force`.
+O comando `gossnab new` (alias `gossnab init`) cria um novo repositório local já estruturado sob a norma **GOST v3** e o perfil **Lilya 2.3.0**, pronto para aprovação em `cccp check --strict` desde o primeiro commit. Ao final do provisionamento local, ele aciona `cccp gost setup` e `cccp hook --install --force`.
 
 ## Uso Básico
 
 ```bash
-# Criar projeto Rust padrão (perfil lilya 2.2.0, licença GPL-3.0)
+# Criar projeto Rust padrão (perfil lilya 2.3.0, licença GPL-3.0)
 gossnab new meu-servico
 
 # Criar projeto em diretório específico com linguagem e descrição customizadas
@@ -25,7 +25,7 @@ gossnab new meu-app --no-assemble --no-hooks
 | `-d, --dir` | `./<name>` | Diretório de destino |
 | `--desc` | *(padrão GOST)* | Descrição curta usada em `README.md`, `.gost/metadata.json` e `site/index.html` |
 | `--profile` | `lilya` | Perfil normativo (`lilya`, `kollontai` ou URL base) |
-| `--profile-version` | `2.2.0` | Versão do perfil declarada em `.gost/profile.toml` |
+| `--profile-version` | `2.3.0` | Versão do perfil declarada em `.gost/profile.toml` |
 | `--site-type` | `app` | Arquétipo em `.gost/metadata.json` (`app`, `library`, `service`, `doc`) |
 | `--owner` | `lumen` | Proprietária na forja primária (`gambi.2lp.in`) para `.cccprc` |
 | `--no-assemble` | `false` | Não acionar `cccp gost assemble` após gerar a anatomia |
@@ -33,7 +33,7 @@ gossnab new meu-app --no-assemble --no-hooks
 | `--remote` | `false` | Executar Protocolo do Dia Zero remoto (criar repo na Gambi, configurar `origin` SSH, abrir Ticket #1, registrar no catálogo SSOT e cadastrar webhook) |
 | `--private` | `false` | Criar o repositório remoto como privado (usado em conjunto com `--remote`) |
 
-## Anatomia Gerada (GOST v3 + Lilya 2.2.0)
+## Anatomia Gerada (GOST v3 + Lilya 2.3.0)
 
 - `.gost/profile.toml`: Fonte Única da Verdade declarativa (`url`, `version`, `languages`).
 - `.gost/metadata.json`: Manifesto estrutural (`schema_version = "1.0.0"`).

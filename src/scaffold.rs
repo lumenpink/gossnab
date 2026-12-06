@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 pub const DEFAULT_PROFILE_URL: &str = "https://lilya.2lp.in";
-pub const DEFAULT_PROFILE_VERSION: &str = "2.2.0";
+pub const DEFAULT_PROFILE_VERSION: &str = "2.3.0";
 pub const DEFAULT_OWNER: &str = "lumen";
 pub const DEFAULT_FORGE_DOMAIN: &str = "gambi.2lp.in";
 pub const DEFAULT_MIRROR_OWNER: &str = "lumenpink";

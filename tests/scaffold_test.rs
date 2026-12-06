@@ -17,7 +17,7 @@ fn test_scaffold_repository_gost_v3_rust_anatomy() {
         license: "GPL-3.0".to_string(),
         target_dir: Some(target.clone()),
         profile_url: Some("lilya".to_string()),
-        profile_version: Some("2.2.0".to_string()),
+        profile_version: Some("2.3.0".to_string()),
         desc: Some("Servico de demonstracao GOST".to_string()),
         site_type: Some("app".to_string()),
         owner: Some("lumen".to_string()),
@@ -39,7 +39,7 @@ fn test_scaffold_repository_gost_v3_rust_anatomy() {
         "GOSTVER legado não deve existir"
     );
 
-    // 2. Presença dos artefatos GOST v3 e Lilya 2.2.0
+    // 2. Presença dos artefatos GOST v3 e Lilya 2.3.0
     for rel in [
         ".git",
         ".gost/profile.toml",
@@ -74,7 +74,7 @@ fn test_scaffold_repository_gost_v3_rust_anatomy() {
     );
     assert_eq!(
         prof_toml.get("version").and_then(|v| v.as_str()),
-        Some("2.2.0")
+        Some("2.3.0")
     );
     let langs = prof_toml
         .get("languages")
