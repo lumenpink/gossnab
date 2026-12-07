@@ -3,6 +3,7 @@
 ## [0.1.0] - 2026-12-06
 
 ### Features
+- **ci:** eliminar polling em rajada de actions/runs com refresh seletivo e TTL longo (closes #70)
 - paridade catalog top e gestao de repos (closes #67 - ph9)
 - **catalog:** paridade catalog top e gestao de repos (ref #67 - ph5)
 - paridade divan com editor e retry (closes #66 - ph9)
