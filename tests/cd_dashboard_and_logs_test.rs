@@ -492,3 +492,62 @@ fn test_collect_ci_runs_parallel_aggregates_and_sorts() {
     assert_eq!(resp.runs[1].repo, "kombinat");
     assert_eq!(resp.runs[2].repo, "banca");
 }
+
+#[tokio::test]
+async fn test_ci_runs_cache_is_not_repolled_within_ttl() {
+    let state = Arc::new(gossnab::models::AppState::default());
+    {
+        let mut cache = state.ci_runs_cache.write().unwrap();
+        *cache = Some((
+            std::time::Instant::now() - std::time::Duration::from_secs(20),
+            gossnab::models::CiRunsResponse {
+                total: 1,
+                running: 0,
+                queued: 0,
+                ok: 1,
+                failed: 0,
+                runs: vec![gossnab::models::CiRunEntry {
+                    id: 1,
+                    repo: "lauda".to_string(),
+                    status: "ok".to_string(),
+                    title: "ci".to_string(),
+                    commit: "abc1234".to_string(),
+                    html_url: "https://gambi.2lp.in/lumen/lauda/actions/runs/1".to_string(),
+                    updated_at: "2026-12-07T00:00:00Z".to_string(),
+                }],
+            },
+        ));
+    }
+
+    let app = gossnab::app_router_with_state(Arc::clone(&state));
+    let _ = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri("/api/v1/ci/runs")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    tokio::time::sleep(std::time::Duration::from_millis(60)).await;
+
+    let res2 = app
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri("/api/v1/ci/runs")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let body2 = res2.into_body().collect().await.unwrap().to_bytes();
+    let resp2: gossnab::models::CiRunsResponse = serde_json::from_slice(&body2).unwrap();
+    assert_eq!(
+        resp2.total, 1,
+        "cache de 20s não deveria disparar repolling completo antes do TTL longo"
+    );
+}
