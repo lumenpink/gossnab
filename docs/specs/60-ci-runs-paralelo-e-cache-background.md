@@ -16,3 +16,13 @@
 ## Critérios de Aceite
 - `collect_ci_runs_parallel` executa múltiplas consultas em paralelo, ordena por prioridade (`running`, `na fila`, `falha`, `ok`) e contabiliza os totais corretamente.
 - `GET /api/v1/ci/runs` retorna em milissegundos quando o cache está preenchido.
+
+## Evolução `#70` — Eliminação do Polling em Rajada no Forgejo
+- **Problema observado:** O loop de 20s em `server_cli.rs` disparava ~83 requisições em rajada a cada 20s contra o Forgejo com timeout de 4s, mantendo o Forgejo em 56–194% de CPU e gerando `500 LoadAttributes: context canceled`.
+- **Decisão adotada:**
+  1. `server_cli.rs` realiza apenas o aquecimento inicial no startup; o ciclo de manutenção (60s) **não** varre todos os repositórios quando o sistema está ocioso — só consulta repositórios marcados como *dirty* por webhooks (`ci_runs_dirty_repos`) ou que possuam runs em `running`/`na fila` no cache (`select_repos_for_ci_refresh`).
+  2. `GET /api/v1/ci/runs` usa TTL longo (`300s`) para refresh completo em background quando o cache já existe, evitando rajadas sob demanda.
+  3. Timeout de `ForgeClient` ajustado para `10s` em `refresh_ci_runs_cache` para não cancelar consultas legítimas do Forgejo.
+- **Alternativas descartadas:**
+  - *Apenas aumentar o intervalo de 20s para 60s mantendo varredura completa:* descartada por manter rajadas periódicas de ~80 requisições mesmo sem nenhuma atividade de CI.
+  - *Remover `/api/v1/ci/runs`:* descartada porque o painel (`dashboard.html`) consome o endpoint.
