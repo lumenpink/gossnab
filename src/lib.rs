@@ -422,13 +422,116 @@ pub fn refresh_ci_runs_cache(state: &Arc<AppState>) -> CiRunsResponse {
         Vec::new()
     };
 
-    let client = crate::forges::ForgeClient::with_timeout(std::time::Duration::from_secs(4));
+    let client = crate::forges::ForgeClient::with_timeout(std::time::Duration::from_secs(10));
     let payload =
         collect_ci_runs_parallel(&repos_to_query, |info| client.fetch_actions_runs(info, 3));
 
     let mut cache = state.ci_runs_cache.write().unwrap();
     *cache = Some((std::time::Instant::now(), payload.clone()));
     payload
+}
+
+/// Seleciona apenas repositórios com webhook recente ou runs ativas (`running`/`na fila`),
+/// evitando rajadas contra o Forgejo quando a fila de CI está ociosa.
+pub fn select_repos_for_ci_refresh(state: &Arc<AppState>) -> Vec<crate::forges::RepoForgeInfo> {
+    let mut targets: std::collections::HashSet<String> = {
+        let mut dirty = state.ci_runs_dirty_repos.write().unwrap();
+        dirty.drain().collect()
+    };
+
+    if let Some((_, ref cached)) = *state.ci_runs_cache.read().unwrap() {
+        for run in &cached.runs {
+            if run.status == "running" || run.status == "na fila" {
+                targets.insert(run.repo.clone());
+            }
+        }
+    }
+
+    if targets.is_empty() {
+        return Vec::new();
+    }
+
+    if let Some(ref db) = state.db {
+        db.get_all_repos()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|r| {
+                r.forge.eq_ignore_ascii_case("gambi") && !r.is_mirror && targets.contains(&r.name)
+            })
+            .map(|r| crate::forges::RepoForgeInfo {
+                provider: crate::forges::ForgeType::Forgejo,
+                host: "gambi.2lp.in".to_string(),
+                owner: r.slug.split('/').next().unwrap_or("lumen").to_string(),
+                repo: r.name,
+            })
+            .collect()
+    } else {
+        targets
+            .into_iter()
+            .map(|repo| crate::forges::RepoForgeInfo {
+                provider: crate::forges::ForgeType::Forgejo,
+                host: "gambi.2lp.in".to_string(),
+                owner: "lumen".to_string(),
+                repo,
+            })
+            .collect()
+    }
+}
+
+/// Atualiza no cache apenas os repositórios com atividade recente ou runs em andamento.
+pub fn refresh_active_or_dirty_ci_runs(state: &Arc<AppState>) {
+    let repos_to_query = select_repos_for_ci_refresh(state);
+    if repos_to_query.is_empty() {
+        return;
+    }
+
+    let queried_names: std::collections::HashSet<String> =
+        repos_to_query.iter().map(|r| r.repo.clone()).collect();
+    let client = crate::forges::ForgeClient::with_timeout(std::time::Duration::from_secs(10));
+    let partial =
+        collect_ci_runs_parallel(&repos_to_query, |info| client.fetch_actions_runs(info, 3));
+
+    let mut cache = state.ci_runs_cache.write().unwrap();
+    let mut merged: Vec<CiRunEntry> = match cache.as_ref() {
+        Some((_, existing)) => existing
+            .runs
+            .iter()
+            .filter(|r| !queried_names.contains(&r.repo))
+            .cloned()
+            .collect(),
+        None => Vec::new(),
+    };
+    merged.extend(partial.runs);
+
+    let priority = |s: &str| match s {
+        "running" => 0,
+        "na fila" => 1,
+        "falha" => 2,
+        _ => 3,
+    };
+    merged.sort_by(|a, b| {
+        priority(&a.status)
+            .cmp(&priority(&b.status))
+            .then_with(|| b.id.cmp(&a.id))
+    });
+
+    let running = merged.iter().filter(|r| r.status == "running").count();
+    let queued = merged.iter().filter(|r| r.status == "na fila").count();
+    let ok = merged.iter().filter(|r| r.status == "ok").count();
+    let failed = merged.iter().filter(|r| r.status == "falha").count();
+    let total = merged.len();
+
+    *cache = Some((
+        std::time::Instant::now(),
+        CiRunsResponse {
+            total,
+            running,
+            queued,
+            ok,
+            failed,
+            runs: merged,
+        },
+    ));
 }
 
 #[utoipa::path(
@@ -450,7 +553,7 @@ pub async fn get_ci_runs(State(state): State<Arc<AppState>>) -> Json<CiRunsRespo
     };
 
     if let Some((elapsed, payload)) = cached_payload {
-        if elapsed >= std::time::Duration::from_secs(15)
+        if elapsed >= std::time::Duration::from_secs(300)
             && REFRESHING
                 .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
                 .is_ok()
@@ -945,6 +1048,14 @@ pub async fn post_forgejo_webhook(
             .as_str()
             .or_else(|| payload["head_commit"]["id"].as_str())
             .unwrap_or("");
+
+        if !repo_short_name.is_empty() {
+            state
+                .ci_runs_dirty_repos
+                .write()
+                .unwrap()
+                .insert(repo_short_name.to_string());
+        }
 
         if !repo_short_name.is_empty() && !branch.is_empty() && !after_sha.is_empty() {
             let forge_info = crate::forges::RepoForgeInfo {

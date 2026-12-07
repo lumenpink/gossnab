@@ -551,3 +551,58 @@ async fn test_ci_runs_cache_is_not_repolled_within_ttl() {
         "cache de 20s não deveria disparar repolling completo antes do TTL longo"
     );
 }
+
+#[test]
+fn test_select_repos_for_ci_refresh_targets_only_active_and_dirty() {
+    let state = Arc::new(gossnab::models::AppState::default());
+
+    assert!(gossnab::select_repos_for_ci_refresh(&state).is_empty());
+
+    {
+        let mut cache = state.ci_runs_cache.write().unwrap();
+        *cache = Some((
+            std::time::Instant::now(),
+            gossnab::models::CiRunsResponse {
+                total: 2,
+                running: 1,
+                queued: 0,
+                ok: 1,
+                failed: 0,
+                runs: vec![
+                    gossnab::models::CiRunEntry {
+                        id: 10,
+                        repo: "gralha".to_string(),
+                        status: "running".to_string(),
+                        title: "build".to_string(),
+                        commit: "111".to_string(),
+                        html_url: "https://gambi.2lp.in/lumen/gralha/actions/runs/10".to_string(),
+                        updated_at: "2026-12-07T00:00:00Z".to_string(),
+                    },
+                    gossnab::models::CiRunEntry {
+                        id: 9,
+                        repo: "lauda".to_string(),
+                        status: "ok".to_string(),
+                        title: "test".to_string(),
+                        commit: "222".to_string(),
+                        html_url: "https://gambi.2lp.in/lumen/lauda/actions/runs/9".to_string(),
+                        updated_at: "2026-12-07T00:00:00Z".to_string(),
+                    },
+                ],
+            },
+        ));
+        state
+            .ci_runs_dirty_repos
+            .write()
+            .unwrap()
+            .insert("tulipa-infra".to_string());
+    }
+
+    let selected: std::collections::HashSet<String> = gossnab::select_repos_for_ci_refresh(&state)
+        .into_iter()
+        .map(|r| r.repo)
+        .collect();
+    assert!(selected.contains("gralha"));
+    assert!(selected.contains("tulipa-infra"));
+    assert!(!selected.contains("lauda"));
+    assert!(state.ci_runs_dirty_repos.read().unwrap().is_empty());
+}

@@ -81,15 +81,21 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 }
             });
 
-            // Mantém o cache da fila de CI aquecido em segundo plano (a cada 20s)
+            // Aquece o cache uma vez no boot e, depois, atualiza apenas repositórios ativos/dirty a cada 60s
             let ci_state = std::sync::Arc::clone(&state);
             tokio::spawn(async move {
-                let mut interval = tokio::time::interval(tokio::time::Duration::from_secs(20));
+                let s_init = std::sync::Arc::clone(&ci_state);
+                let _ = tokio::task::spawn_blocking(move || crate::refresh_ci_runs_cache(&s_init))
+                    .await;
+                let mut interval = tokio::time::interval(tokio::time::Duration::from_secs(60));
+                interval.tick().await;
                 loop {
                     interval.tick().await;
                     let s = std::sync::Arc::clone(&ci_state);
-                    let _ =
-                        tokio::task::spawn_blocking(move || crate::refresh_ci_runs_cache(&s)).await;
+                    let _ = tokio::task::spawn_blocking(move || {
+                        crate::refresh_active_or_dirty_ci_runs(&s)
+                    })
+                    .await;
                 }
             });
 

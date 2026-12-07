@@ -262,4 +262,5 @@ pub struct AppState {
     pub repo_hooks: std::sync::RwLock<HashMap<String, Vec<RepoHookRegistration>>>,
     pub recent_dispatches: std::sync::RwLock<HashMap<String, std::time::Instant>>,
     pub ci_runs_cache: std::sync::RwLock<Option<(std::time::Instant, CiRunsResponse)>>,
+    pub ci_runs_dirty_repos: std::sync::RwLock<std::collections::HashSet<String>>,
 }
