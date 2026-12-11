@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Bug Fixes
+- **forge:** confiar na CA da plataforma (platform-verifier), Authorization Bearer e token do ~/.env (closes #71)
+
 ## [0.1.0] - 2026-12-06
 
 ### Features
