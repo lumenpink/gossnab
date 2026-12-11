@@ -246,3 +246,14 @@ Permite ao Maestro (`cccp`) ou a rotinas de seed registrar o catálogo de reposi
 * **Cobertura**: Endpoints `POST /api/v1/catalog/ingest`, `POST /api/v1/repos/{owner}/{repo}/hooks` e `GET /api/v1/repos/{owner}/{repo}/health` implementados com schemas OpenAPI 3.1.
 * **Validação**: Testes de integração `tests/catalog_and_webhooks_management_test.rs` aprovados com zero warnings em `clippy` e conformidade estrita em `tests/test_spec_contracts.sh`.
 
+
+---
+
+### TLS de saída: store de certificados da plataforma
+
+As chamadas HTTPS de saída (forjas e demais serviços) verificam
+certificados contra o **store da plataforma**
+(`RootCerts::PlatformVerifier`), e não apenas contra as raízes webpki
+embutidas. Ambientes com proxy de saída que intercepta TLS com CA
+instalada no sistema (`SSL_CERT_FILE`/store do SO) funcionam como
+`curl`/`git`, mantendo verificação estrita, sem fallback inseguro.
