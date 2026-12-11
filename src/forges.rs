@@ -1529,3 +1529,18 @@ pub fn find_obsolete_runs_to_cancel<'a>(
         })
         .collect()
 }
+
+#[cfg(test)]
+mod tls_trust_tests {
+    use super::forge_tls_config;
+    use ureq::tls::RootCerts;
+
+    #[test]
+    fn forge_client_trusts_platform_ca_store() {
+        assert_eq!(
+            forge_tls_config().root_certs(),
+            &RootCerts::PlatformVerifier,
+            "HTTPS to forges must trust the platform CA store (SSL_CERT_FILE/system), not only webpki roots"
+        );
+    }
+}
