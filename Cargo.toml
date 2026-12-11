@@ -18,7 +18,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 chrono = { version = "0.4", features = ["serde"] }
 uuid = { version = "1.8", features = ["v4", "serde"] }
 clap = { version = "4.5", features = ["derive", "env"] }
-ureq = { version = "3.4", features = ["json"] }
+ureq = { version = "3.4", features = ["json", "platform-verifier"] }
 toml = "0.8"
 rusqlite = { version = "0.32", features = ["bundled"] }
 crossterm = "0.29"
