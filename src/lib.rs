@@ -34,6 +34,7 @@ use webhooks::WebhookPayload;
         get_healthz,
         get_queue,
         get_dispatches,
+        get_dispatch_summary,
         get_dispatch_detail,
         get_pending_cd,
         post_deployment_event,
@@ -55,6 +56,7 @@ use webhooks::WebhookPayload;
             PipelineRun,
             StagingArtifact,
             DispatchRecord,
+            crate::models::DispatchSummary,
             DeploymentEvent,
             QueueItem,
             QueueResponse,
@@ -169,6 +171,24 @@ pub async fn get_dispatches(
         Vec::new()
     };
     Json(items)
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/dispatches/summary",
+    responses(
+        (status = 200, description = "Totais de dispatches calculados no banco", body = crate::models::DispatchSummary)
+    )
+)]
+pub async fn get_dispatch_summary(
+    State(state): State<Arc<AppState>>,
+) -> Json<crate::models::DispatchSummary> {
+    let summary = state
+        .db
+        .as_ref()
+        .and_then(|db| db.dispatch_summary().ok())
+        .unwrap_or_default();
+    Json(summary)
 }
 
 #[utoipa::path(
@@ -1483,6 +1503,7 @@ pub fn app_router_with_state(state: Arc<AppState>) -> Router {
         .route("/api/v1/queue", get(get_queue))
         .route("/api/v1/ci/runs", get(get_ci_runs))
         .route("/api/v1/dispatches", get(get_dispatches))
+        .route("/api/v1/dispatches/summary", get(get_dispatch_summary))
         .route("/api/v1/dispatches/:id", get(get_dispatch_detail))
         .route("/api/v1/dispatches/:id/retry", post(post_dispatch_retry))
         .route("/api/v1/artifacts/pending-cd", get(get_pending_cd))

@@ -86,6 +86,20 @@ fn default_dispatch_kind() -> String {
     "cd".to_string()
 }
 
+/// Totais de dispatches calculados no banco (Ticket #80):
+/// os cartões do painel usam este resumo, nunca a página filtrada.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema, PartialEq, Eq)]
+pub struct DispatchSummary {
+    pub total: usize,
+    pub success: usize,
+    pub failed: usize,
+    pub running: usize,
+    pub pending: usize,
+    pub bumps: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub latest_updated_at: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DeploymentEvent {
