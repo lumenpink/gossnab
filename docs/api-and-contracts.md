@@ -169,6 +169,11 @@ A Gambi é um servidor fraco que roda quase tudo (~40 projetos); a reconciliaç�
 * `GET /api/v1/dispatches/summary` devolve os totais calculados no banco (`total`, `success`, `failed`, `running`, `pending`, `bumps` e `latest_updated_at`). Os cartões do painel usam esse resumo, nunca a contagem da página filtrada exibida.
 * O selo de frescor do painel mostra `Dados até <latest_updated_at>` (o dado mais recente no banco), não a hora do navegador de quem está olhando.
 
+#### 5.6 Estado de CD persistido e reaper de órfãos (Ticket #81)
+
+* Artefatos de staging (`staging_artifacts`) e deployments (`deployments`) são persistidos em SQLite: `GET /api/v1/artifacts/pending-cd` e o registro de `POST /api/v1/events/deployment` leem e escrevem no banco quando ele existe, e restart do `gossnabd` não perde pendência de CD nem histórico de deployments. Sem banco, a memória segue como fallback.
+* Dispatches não sobrevivem ao processo que os executa: na subida do daemon, todo dispatch `pending`/`running` é recolhido como órfão (`failed`, erro `órfão por restart/interrupção`), e um reaper periódico recolhe os que ultrapassam a idade máxima configurável (`GOSSNAB_ORPHAN_MAX_AGE_SECS`, padrão 1800s). Cada recolhimento é contado e registrado em log — nada de `running` eterno silencioso.
+
 ---
 
 ### 6. Contratos de API para a CD (Kombinat)
