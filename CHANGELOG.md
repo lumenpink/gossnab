@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.1.1] - 2026-12-15
+
+### Documentation
+- **ci:** especificar CI e espelho no GitHub (ref #93 - ph3)
+
+### Testing
+- **ci:** teste de conformidade do espelho de checks no GitHub (ref #93 - ph4)
+
+### Maintenance
+- espelho de checks pro GitHub Actions (ref #93 - ph5)
+
 ## [Unreleased]
 
 ### Bug Fixes
