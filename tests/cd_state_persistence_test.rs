@@ -82,7 +82,8 @@ async fn test_pending_cd_and_deployment_survive_restart() {
     let path = dir.path().join("gossnab.db");
     let id = uuid::Uuid::new_v4();
     let db = Arc::new(Database::open(&path).unwrap());
-    db.upsert_staging_artifact(&artifact(id, "kombinat")).unwrap();
+    db.upsert_staging_artifact(&artifact(id, "kombinat"))
+        .unwrap();
 
     let state = Arc::new(AppState {
         db: Some(db.clone()),
@@ -150,7 +151,10 @@ async fn test_pending_cd_and_deployment_survive_restart() {
         .unwrap();
     let bytes = res.into_body().collect().await.unwrap().to_bytes();
     let pending2: Vec<StagingArtifact> = serde_json::from_slice(&bytes).unwrap();
-    assert!(pending2.is_empty(), "artefato despachado não volta após restart");
+    assert!(
+        pending2.is_empty(),
+        "artefato despachado não volta após restart"
+    );
     assert_eq!(db2.list_deployments().unwrap().len(), 1);
 }
 
@@ -175,15 +179,12 @@ fn test_reaper_collects_orphan_dispatches() {
     };
 
     // Com idade máxima de 1h, só o antigo é órfão.
-    let reaped = gossnab::reap_orphan_dispatches(&state, Some(std::time::Duration::from_secs(3600)));
+    let reaped =
+        gossnab::reap_orphan_dispatches(&state, Some(std::time::Duration::from_secs(3600)));
     assert_eq!(reaped, 1);
     let old = db.get_dispatch_by_id("d-old").unwrap().unwrap();
     assert_eq!(old.status, "failed");
-    assert!(old
-        .error_message
-        .as_deref()
-        .unwrap_or("")
-        .contains("órfão"));
+    assert!(old.error_message.as_deref().unwrap_or("").contains("órfão"));
     assert_eq!(old.log_output.as_deref(), Some("log parcial"));
     let fresh = db.get_dispatch_by_id("d-fresh").unwrap().unwrap();
     assert_eq!(fresh.status, "running");

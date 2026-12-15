@@ -775,6 +775,33 @@ pub fn cancel_obsolete_runs_for_push(
     Ok(cancelled_count)
 }
 
+/// Recolhe dispatches órfãos (Ticket #81). `max_age = None` recolhe
+/// todos os `pending`/`running` (caso do boot: nenhum processo executor
+/// sobrevive ao restart). Retorna quantos foram recolhidos e registra em log.
+pub fn reap_orphan_dispatches(state: &AppState, max_age: Option<std::time::Duration>) -> usize {
+    let Some(ref db) = state.db else {
+        return 0;
+    };
+    let cutoff = max_age.map(|age| {
+        (chrono::Utc::now() - chrono::Duration::from_std(age).unwrap_or_default()).to_rfc3339()
+    });
+    match db.reap_orphan_dispatches(cutoff.as_deref()) {
+        Ok(n) => {
+            if n > 0 {
+                eprintln!(
+                    "★ [REAPER] {} dispatch(es) órfão(s) recolhido(s) como failed",
+                    n
+                );
+            }
+            n
+        }
+        Err(e) => {
+            eprintln!("★ [REAPER] erro ao recolher órfãos: {}", e);
+            0
+        }
+    }
+}
+
 #[utoipa::path(
     get,
     path = "/api/v1/artifacts/pending-cd",
@@ -783,6 +810,12 @@ pub fn cancel_obsolete_runs_for_push(
     )
 )]
 pub async fn get_pending_cd(State(state): State<Arc<AppState>>) -> Json<Vec<StagingArtifact>> {
+    // Fonte persistida (Ticket #81): restart não perde pendências de CD.
+    if let Some(ref db) = state.db {
+        if let Ok(arts) = db.list_staging_artifacts() {
+            return Json(arts);
+        }
+    }
     let artifacts = state.staging_artifacts.read().unwrap();
     Json(artifacts.clone())
 }
@@ -799,6 +832,10 @@ pub async fn post_deployment_event(
     State(state): State<Arc<AppState>>,
     Json(event): Json<DeploymentEvent>,
 ) -> &'static str {
+    if let Some(ref db) = state.db {
+        let _ = db.insert_deployment(&event);
+        let _ = db.delete_staging_artifact(&event.artifact_id);
+    }
     let mut artifacts = state.staging_artifacts.write().unwrap();
     artifacts.retain(|a| a.id != event.artifact_id);
     let mut deps = state.deployments.write().unwrap();
@@ -1357,8 +1394,7 @@ pub async fn post_forgejo_webhook(
 
         // 2. Pacote generic/container -> CD via `kn delivery`
         {
-            let mut artifacts = state.staging_artifacts.write().unwrap();
-            artifacts.push(StagingArtifact {
+            let art = StagingArtifact {
                 id: uuid::Uuid::new_v4(),
                 app: app.clone(),
                 version: version.clone(),
@@ -1370,7 +1406,12 @@ pub async fn post_forgejo_webhook(
                     "https://gambi.2lp.in/api/packages/lumen/generic/{}/{}/{}-{}.tar.gz",
                     app, version, app, version
                 ),
-            });
+            };
+            if let Some(ref db) = state.db {
+                let _ = db.upsert_staging_artifact(&art);
+            }
+            let mut artifacts = state.staging_artifacts.write().unwrap();
+            artifacts.push(art);
         }
 
         let workspace_task = crate::config::resolve_workspace_root()

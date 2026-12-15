@@ -100,6 +100,33 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 }
             });
 
+            // Reaper de órfãos (Ticket #81): na subida, todo dispatch
+            // pending/running é órfão por definição; depois, recolhimento
+            // periódico por idade máxima configurável.
+            let reaped = crate::reap_orphan_dispatches(&state, None);
+            if reaped > 0 {
+                eprintln!(
+                    "★ [REAPER] boot: {} dispatch(es) órfão(s) recolhido(s)",
+                    reaped
+                );
+            }
+            let reap_state = std::sync::Arc::clone(&state);
+            tokio::spawn(async move {
+                let max_age_secs: u64 = std::env::var("GOSSNAB_ORPHAN_MAX_AGE_SECS")
+                    .ok()
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(1800);
+                let mut interval = tokio::time::interval(tokio::time::Duration::from_secs(300));
+                interval.tick().await;
+                loop {
+                    interval.tick().await;
+                    crate::reap_orphan_dispatches(
+                        &reap_state,
+                        Some(std::time::Duration::from_secs(max_age_secs)),
+                    );
+                }
+            });
+
             axum::serve(listener, crate::app_router_with_state(state)).await?;
         }
     }

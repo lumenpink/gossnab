@@ -84,6 +84,37 @@ impl Database {
         )
         .map_err(|e| format!("Falha ao inicializar schema de ci_runs: {}", e))?;
 
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS staging_artifacts (
+                id TEXT PRIMARY KEY,
+                app TEXT NOT NULL,
+                version TEXT NOT NULL,
+                channel TEXT NOT NULL,
+                commit_sha TEXT NOT NULL,
+                file_name TEXT NOT NULL,
+                sha256 TEXT NOT NULL,
+                staging_download_url TEXT NOT NULL
+            )",
+            [],
+        )
+        .map_err(|e| format!("Falha ao inicializar schema de staging_artifacts: {}", e))?;
+
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS deployments (
+                seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                artifact_id TEXT NOT NULL,
+                app TEXT NOT NULL,
+                version TEXT NOT NULL,
+                channel TEXT NOT NULL,
+                status TEXT NOT NULL,
+                staging_purged INTEGER NOT NULL DEFAULT 0,
+                nodes_updated TEXT NOT NULL DEFAULT '[]',
+                created_at TEXT NOT NULL
+            )",
+            [],
+        )
+        .map_err(|e| format!("Falha ao inicializar schema de deployments: {}", e))?;
+
         // Migração aditiva idempotente para bancos já existentes
         for alter in [
             "ALTER TABLE repos ADD COLUMN aliases TEXT",
@@ -594,6 +625,145 @@ impl Database {
                 params![status, raw_status, updated_at, repo, run_id as i64],
             )
             .map_err(|e| e.to_string())?;
+        Ok(affected)
+    }
+
+    /// Persiste (insere ou substitui) um artefato de staging (Ticket #81).
+    pub fn upsert_staging_artifact(
+        &self,
+        art: &crate::models::StagingArtifact,
+    ) -> Result<(), String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        conn.execute(
+            "INSERT INTO staging_artifacts (id, app, version, channel, commit_sha, file_name, sha256, staging_download_url)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+             ON CONFLICT(id) DO UPDATE SET
+                app = excluded.app, version = excluded.version, channel = excluded.channel,
+                commit_sha = excluded.commit_sha, file_name = excluded.file_name,
+                sha256 = excluded.sha256, staging_download_url = excluded.staging_download_url",
+            params![
+                art.id.to_string(),
+                art.app,
+                art.version,
+                art.channel,
+                art.commit_sha,
+                art.file_name,
+                art.sha256,
+                art.staging_download_url,
+            ],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    pub fn list_staging_artifacts(&self) -> Result<Vec<crate::models::StagingArtifact>, String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, app, version, channel, commit_sha, file_name, sha256, staging_download_url FROM staging_artifacts ORDER BY app ASC, version ASC",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |row| {
+                let id_str: String = row.get(0)?;
+                Ok(crate::models::StagingArtifact {
+                    id: uuid::Uuid::parse_str(&id_str).unwrap_or_default(),
+                    app: row.get(1)?,
+                    version: row.get(2)?,
+                    channel: row.get(3)?,
+                    commit_sha: row.get(4)?,
+                    file_name: row.get(5)?,
+                    sha256: row.get(6)?,
+                    staging_download_url: row.get(7)?,
+                })
+            })
+            .map_err(|e| e.to_string())?;
+        let mut res = Vec::new();
+        for r in rows {
+            res.push(r.map_err(|e| e.to_string())?);
+        }
+        Ok(res)
+    }
+
+    pub fn delete_staging_artifact(&self, id: &uuid::Uuid) -> Result<bool, String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let affected = conn
+            .execute(
+                "DELETE FROM staging_artifacts WHERE id = ?1",
+                params![id.to_string()],
+            )
+            .map_err(|e| e.to_string())?;
+        Ok(affected > 0)
+    }
+
+    pub fn insert_deployment(&self, ev: &crate::models::DeploymentEvent) -> Result<(), String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let nodes = serde_json::to_string(&ev.nodes_updated).unwrap_or_else(|_| "[]".to_string());
+        conn.execute(
+            "INSERT INTO deployments (artifact_id, app, version, channel, status, staging_purged, nodes_updated, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                ev.artifact_id.to_string(),
+                ev.app,
+                ev.version,
+                ev.channel,
+                ev.status,
+                if ev.staging_purged { 1_i64 } else { 0_i64 },
+                nodes,
+                chrono::Utc::now().to_rfc3339(),
+            ],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    pub fn list_deployments(&self) -> Result<Vec<crate::models::DeploymentEvent>, String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT artifact_id, app, version, channel, status, staging_purged, nodes_updated FROM deployments ORDER BY seq ASC",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |row| {
+                let id_str: String = row.get(0)?;
+                let nodes_str: String = row.get(6)?;
+                Ok(crate::models::DeploymentEvent {
+                    artifact_id: uuid::Uuid::parse_str(&id_str).unwrap_or_default(),
+                    app: row.get(1)?,
+                    version: row.get(2)?,
+                    channel: row.get(3)?,
+                    status: row.get(4)?,
+                    staging_purged: row.get::<_, i64>(5)? != 0,
+                    nodes_updated: serde_json::from_str(&nodes_str).unwrap_or_default(),
+                })
+            })
+            .map_err(|e| e.to_string())?;
+        let mut res = Vec::new();
+        for r in rows {
+            res.push(r.map_err(|e| e.to_string())?);
+        }
+        Ok(res)
+    }
+
+    /// Recolhe dispatches `pending`/`running` como órfãos (Ticket #81):
+    /// marca `failed` com erro explícito, preservando o log parcial.
+    /// `cutoff = None` recolhe todos (boot); com cutoff, só os mais velhos.
+    pub fn reap_orphan_dispatches(&self, cutoff: Option<&str>) -> Result<usize, String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let now = chrono::Utc::now().to_rfc3339();
+        let msg = "órfão por restart/interrupção: processo executor não está mais vivo";
+        let affected = match cutoff {
+            Some(cut) => conn.execute(
+                "UPDATE dispatches SET status = 'failed', error_message = ?1, updated_at = ?2 WHERE status IN ('pending', 'running') AND updated_at < ?3",
+                params![msg, now, cut],
+            ),
+            None => conn.execute(
+                "UPDATE dispatches SET status = 'failed', error_message = ?1, updated_at = ?2 WHERE status IN ('pending', 'running')",
+                params![msg, now],
+            ),
+        }
+        .map_err(|e| e.to_string())?;
         Ok(affected)
     }
 }
