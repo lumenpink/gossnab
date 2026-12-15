@@ -165,12 +165,12 @@ fn test_reconcile_backs_off_failing_repo() {
         calls.fetch_add(1, Ordering::SeqCst);
         Err("forja respondeu 429".to_string())
     };
-    let r1 = reconcile_ci_runs(&state, &repos, &budget, &fetch);
+    let r1 = reconcile_ci_runs(&state, &repos, &budget, fetch);
     assert_eq!(r1.failed, 1);
     assert_eq!(calls.load(Ordering::SeqCst), 1);
 
     // Segunda passada imediata: repo em backoff é adiado, sem nova requisição.
-    let r2 = reconcile_ci_runs(&state, &repos, &budget, &fetch);
+    let r2 = reconcile_ci_runs(&state, &repos, &budget, fetch);
     assert_eq!(calls.load(Ordering::SeqCst), 1);
     assert_eq!(r2.deferred, 1);
 }
