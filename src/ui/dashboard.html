@@ -243,10 +243,11 @@
             <th>Execução</th>
             <th>Commit</th>
             <th>Run</th>
+            <th>Transição / conferido em</th>
           </tr>
         </thead>
         <tbody id="queue-rows">
-          <tr><td colspan="5" class="empty">Carregando fila de CI/Actions...</td></tr>
+          <tr><td colspan="6" class="empty">Carregando fila de CI/Actions...</td></tr>
         </tbody>
       </table>
     </section>
@@ -460,7 +461,7 @@
         );
         const tbody = document.getElementById('queue-rows');
         if (!items.length) {
-          tbody.innerHTML = '<tr><td colspan="5" class="empty">Nenhuma execução de CI registrada.</td></tr>';
+          tbody.innerHTML = '<tr><td colspan="6" class="empty">Nenhuma execução de CI registrada.</td></tr>';
           return;
         }
         tbody.innerHTML = items.map(item => {
@@ -478,6 +479,7 @@
               <td style="white-space:normal;max-width:480px;">${esc(item.title)}</td>
               <td><span class="mono">${esc(item.commit || '-')}</span></td>
               <td>${runLink}</td>
+              <td>${fmtTime(item.updated_at)}<br><span style="color:var(--muted);font-size:0.78rem;">conf.: ${item.fetched_at ? fmtTime(item.fetched_at) : '—'}</span></td>
             </tr>
           `;
         }).join('');

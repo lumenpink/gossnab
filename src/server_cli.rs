@@ -81,19 +81,20 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 }
             });
 
-            // Aquece o cache uma vez no boot e, depois, atualiza apenas repositórios ativos/dirty a cada 60s
+            // Reconciliação de CI com orçamento de carga (Ticket #79):
+            // sem rajada no boot — o estado vem dos webhooks (#78) e o
+            // primeiro tique só roda após o intervalo inicial, diluído.
             let ci_state = std::sync::Arc::clone(&state);
             tokio::spawn(async move {
-                let s_init = std::sync::Arc::clone(&ci_state);
-                let _ = tokio::task::spawn_blocking(move || crate::refresh_ci_runs_cache(&s_init))
-                    .await;
+                let budget = crate::ci_reconcile::ReconcileBudget::from_env();
                 let mut interval = tokio::time::interval(tokio::time::Duration::from_secs(60));
                 interval.tick().await;
                 loop {
                     interval.tick().await;
                     let s = std::sync::Arc::clone(&ci_state);
+                    let b = budget.clone();
                     let _ = tokio::task::spawn_blocking(move || {
-                        crate::refresh_active_or_dirty_ci_runs(&s)
+                        crate::ci_reconcile::run_reconciliation_tick(&s, &b)
                     })
                     .await;
                 }

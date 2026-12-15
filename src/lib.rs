@@ -1,5 +1,6 @@
 pub mod ai;
 pub mod catalog;
+pub mod ci_reconcile;
 pub mod cli;
 pub mod config;
 pub mod convergence;
@@ -343,6 +344,7 @@ pub fn ci_runs_response_from_state(records: &[crate::models::CiStateRecord]) -> 
             commit: r.commit.clone(),
             html_url: r.html_url.clone(),
             updated_at: r.updated_at.clone(),
+            fetched_at: r.fetched_at.clone(),
         })
         .collect();
     entries.sort_by(|a, b| {
@@ -362,6 +364,7 @@ pub fn ci_runs_response_from_state(records: &[crate::models::CiStateRecord]) -> 
         ok,
         failed,
         runs: entries,
+        divergences_corrected: 0,
     }
 }
 
@@ -414,6 +417,7 @@ where
             ok: 0,
             failed: 0,
             runs: Vec::new(),
+            divergences_corrected: 0,
         };
     }
 
@@ -451,6 +455,7 @@ where
                             commit: short_sha,
                             html_url: r.html_url,
                             updated_at: r.updated_at.or(r.created_at).unwrap_or_default(),
+                            fetched_at: chrono::Utc::now().to_rfc3339(),
                         });
                     }
                 }
@@ -482,6 +487,7 @@ where
         ok,
         failed,
         runs: entries,
+        divergences_corrected: 0,
     }
 }
 
@@ -611,6 +617,7 @@ pub fn refresh_active_or_dirty_ci_runs(state: &Arc<AppState>) {
             ok,
             failed,
             runs: merged,
+            divergences_corrected: 0,
         },
     ));
 }
@@ -629,7 +636,9 @@ pub async fn get_ci_runs(State(state): State<Arc<AppState>>) -> Json<CiRunsRespo
     // Fonte primária (Ticket #78): estado persistido via webhook, sem polling.
     if let Some(ref db) = state.db {
         if let Ok(records) = db.list_ci_state() {
-            return Json(ci_runs_response_from_state(&records));
+            let mut resp = ci_runs_response_from_state(&records);
+            resp.divergences_corrected = state.ci_reconcile.read().unwrap().divergences_corrected;
+            return Json(resp);
         }
     }
 
@@ -666,6 +675,7 @@ pub async fn get_ci_runs(State(state): State<Arc<AppState>>) -> Json<CiRunsRespo
             ok: 0,
             failed: 0,
             runs: Vec::new(),
+            divergences_corrected: 0,
         });
 
     Json(resp)
@@ -1149,6 +1159,7 @@ pub async fn post_forgejo_webhook(
                 commit: short_sha,
                 html_url: job["html_url"].as_str().unwrap_or("").to_string(),
                 updated_at,
+                fetched_at: String::new(),
             });
         }
     }
@@ -1188,6 +1199,7 @@ pub async fn post_forgejo_webhook(
                 commit: short_sha,
                 html_url: run["html_url"].as_str().unwrap_or("").to_string(),
                 updated_at: updated_at.clone(),
+                fetched_at: String::new(),
             });
             if status == "completed" {
                 let _ =

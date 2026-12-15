@@ -424,6 +424,9 @@ components:
       properties:
         commit:
           type: string
+        fetched_at:
+          type: string
+          description: 'Última conferência da reconciliação para esta entrada (Ticket #79).'
         html_url:
           type: string
         id:
@@ -448,6 +451,11 @@ components:
       - failed
       - runs
       properties:
+        divergences_corrected:
+          type: integer
+          format: int64
+          description: 'Divergências corrigidas pela reconciliação desde o boot (Ticket #79).'
+          minimum: 0
         failed:
           type: integer
           minimum: 0
@@ -795,3 +803,4 @@ components:
 tags:
 - name: Gossnab
   description: Fonte Única da Verdade de Releases, Artefatos e Fila Integrada
+

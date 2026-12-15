@@ -514,7 +514,9 @@ async fn test_ci_runs_cache_is_not_repolled_within_ttl() {
                     commit: "abc1234".to_string(),
                     html_url: "https://gambi.2lp.in/lumen/lauda/actions/runs/1".to_string(),
                     updated_at: "2026-12-07T00:00:00Z".to_string(),
+                    fetched_at: String::new(),
                 }],
+                divergences_corrected: 0,
             },
         ));
     }
@@ -577,6 +579,7 @@ fn test_select_repos_for_ci_refresh_targets_only_active_and_dirty() {
                         commit: "111".to_string(),
                         html_url: "https://gambi.2lp.in/lumen/gralha/actions/runs/10".to_string(),
                         updated_at: "2026-12-07T00:00:00Z".to_string(),
+                        fetched_at: String::new(),
                     },
                     gossnab::models::CiRunEntry {
                         id: 9,
@@ -586,8 +589,10 @@ fn test_select_repos_for_ci_refresh_targets_only_active_and_dirty() {
                         commit: "222".to_string(),
                         html_url: "https://gambi.2lp.in/lumen/lauda/actions/runs/9".to_string(),
                         updated_at: "2026-12-07T00:00:00Z".to_string(),
+                        fetched_at: String::new(),
                     },
                 ],
+                divergences_corrected: 0,
             },
         ));
         state

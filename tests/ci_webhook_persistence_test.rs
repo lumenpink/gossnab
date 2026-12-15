@@ -63,6 +63,7 @@ fn test_ci_state_persists_across_reopen() {
         commit: "abc1234".to_string(),
         html_url: String::new(),
         updated_at: "2026-12-15T09:00:00Z".to_string(),
+        fetched_at: String::new(),
     };
     db.upsert_ci_state(&rec).unwrap();
     drop(db);

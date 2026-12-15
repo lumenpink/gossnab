@@ -137,6 +137,9 @@ pub struct CiRunEntry {
     pub commit: String,
     pub html_url: String,
     pub updated_at: String,
+    /// Última conferência da reconciliação para esta entrada (Ticket #79).
+    #[serde(default)]
+    pub fetched_at: String,
 }
 
 /// Registro persistido de uma transição de CI (Ticket #78).
@@ -156,6 +159,9 @@ pub struct CiStateRecord {
     pub html_url: String,
     /// Momento da transição real, não de uma varredura.
     pub updated_at: String,
+    /// Última vez que a reconciliação conferiu este repo na forja (Ticket #79).
+    #[serde(default)]
+    pub fetched_at: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -166,6 +172,21 @@ pub struct CiRunsResponse {
     pub ok: usize,
     pub failed: usize,
     pub runs: Vec<CiRunEntry>,
+    /// Divergências corrigidas pela reconciliação desde o boot (Ticket #79).
+    #[serde(default)]
+    pub divergences_corrected: u64,
+}
+
+/// Estado operacional da reconciliação de CI (Ticket #79):
+/// backoff por repo, marcapasso de requisições e contadores.
+#[derive(Default)]
+pub struct CiReconcileState {
+    pub backoff: HashMap<String, (u32, std::time::Instant)>,
+    pub request_log: std::collections::VecDeque<std::time::Instant>,
+    pub fetched_at: HashMap<String, String>,
+    pub divergences_corrected: u64,
+    pub checks: u64,
+    pub cursor: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -282,4 +303,5 @@ pub struct AppState {
     pub recent_dispatches: std::sync::RwLock<HashMap<String, std::time::Instant>>,
     pub ci_runs_cache: std::sync::RwLock<Option<(std::time::Instant, CiRunsResponse)>>,
     pub ci_runs_dirty_repos: std::sync::RwLock<std::collections::HashSet<String>>,
+    pub ci_reconcile: std::sync::RwLock<CiReconcileState>,
 }

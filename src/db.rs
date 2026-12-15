@@ -77,6 +77,7 @@ impl Database {
                 commit_sha TEXT NOT NULL,
                 html_url TEXT NOT NULL,
                 updated_at TEXT NOT NULL,
+                fetched_at TEXT NOT NULL DEFAULT '',
                 PRIMARY KEY (repo, run_key)
             )",
             [],
@@ -90,6 +91,7 @@ impl Database {
             "ALTER TABLE dispatches ADD COLUMN command TEXT",
             "ALTER TABLE dispatches ADD COLUMN log_output TEXT",
             "ALTER TABLE dispatches ADD COLUMN duration_ms INTEGER",
+            "ALTER TABLE ci_runs ADD COLUMN fetched_at TEXT NOT NULL DEFAULT ''",
         ] {
             let _ = conn.execute(alter, []);
         }
@@ -465,8 +467,8 @@ impl Database {
     pub fn upsert_ci_state(&self, rec: &crate::models::CiStateRecord) -> Result<(), String> {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
         conn.execute(
-            "INSERT INTO ci_runs (repo, run_key, run_id, title, status, raw_status, commit_sha, html_url, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+            "INSERT INTO ci_runs (repo, run_key, run_id, title, status, raw_status, commit_sha, html_url, updated_at, fetched_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
              ON CONFLICT(repo, run_key) DO UPDATE SET
                 run_id = excluded.run_id,
                 title = excluded.title,
@@ -474,7 +476,8 @@ impl Database {
                 raw_status = excluded.raw_status,
                 commit_sha = excluded.commit_sha,
                 html_url = excluded.html_url,
-                updated_at = excluded.updated_at",
+                updated_at = excluded.updated_at,
+                fetched_at = CASE WHEN excluded.fetched_at != '' THEN excluded.fetched_at ELSE ci_runs.fetched_at END",
             params![
                 rec.repo,
                 rec.run_key,
@@ -485,6 +488,7 @@ impl Database {
                 rec.commit,
                 rec.html_url,
                 rec.updated_at,
+                rec.fetched_at,
             ],
         )
         .map_err(|e| e.to_string())?;
@@ -496,7 +500,7 @@ impl Database {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
         let mut stmt = conn
             .prepare(
-                "SELECT repo, run_key, run_id, title, status, raw_status, commit_sha, html_url, updated_at
+                "SELECT repo, run_key, run_id, title, status, raw_status, commit_sha, html_url, updated_at, fetched_at
                  FROM ci_runs ORDER BY updated_at DESC, run_id DESC",
             )
             .map_err(|e| e.to_string())?;
@@ -512,6 +516,7 @@ impl Database {
                     commit: row.get(6)?,
                     html_url: row.get(7)?,
                     updated_at: row.get(8)?,
+                    fetched_at: row.get::<_, Option<String>>(9)?.unwrap_or_default(),
                 })
             })
             .map_err(|e| e.to_string())?;
