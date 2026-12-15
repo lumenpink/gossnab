@@ -138,6 +138,18 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/DispatchRecord'
+  /api/v1/dispatches/summary:
+    get:
+      tags:
+      - crate
+      operationId: get_dispatch_summary
+      responses:
+        '200':
+          description: Totais de dispatches calculados no banco
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/crate.models.DispatchSummary'
   /api/v1/dispatches/{id}:
     get:
       tags:
@@ -571,6 +583,40 @@ components:
         version:
           type: string
       additionalProperties: false
+    DispatchSummary:
+      type: object
+      description: |-
+        Totais de dispatches calculados no banco (Ticket #80):
+        os cartões do painel usam este resumo, nunca a página filtrada.
+      required:
+      - total
+      - success
+      - failed
+      - running
+      - pending
+      - bumps
+      properties:
+        bumps:
+          type: integer
+          minimum: 0
+        failed:
+          type: integer
+          minimum: 0
+        latest_updated_at:
+          type: string
+          nullable: true
+        pending:
+          type: integer
+          minimum: 0
+        running:
+          type: integer
+          minimum: 0
+        success:
+          type: integer
+          minimum: 0
+        total:
+          type: integer
+          minimum: 0
     PipelineRun:
       type: object
       required:

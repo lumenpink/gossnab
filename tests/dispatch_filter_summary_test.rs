@@ -60,15 +60,15 @@ fn seeded_db() -> (Arc<Database>, tempfile::TempDir) {
 #[test]
 fn test_list_dispatches_filters_in_sql_before_limit() {
     let (db, _dir) = seeded_db();
-    let found = db
-        .list_dispatches(Some("antigo"), None, None, 100)
-        .unwrap();
-    assert_eq!(found.len(), 3, "filtro deve achar registros fora da 1ª página");
+    let found = db.list_dispatches(Some("antigo"), None, None, 100).unwrap();
+    assert_eq!(
+        found.len(),
+        3,
+        "filtro deve achar registros fora da 1ª página"
+    );
     assert!(found.iter().all(|d| d.app == "antigo"));
 
-    let by_status = db
-        .list_dispatches(None, Some("failed"), None, 100)
-        .unwrap();
+    let by_status = db.list_dispatches(None, Some("failed"), None, 100).unwrap();
     assert_eq!(by_status.len(), 3);
 
     let by_kind = db.list_dispatches(None, None, Some("bump"), 100).unwrap();
@@ -121,10 +121,8 @@ async fn test_summary_endpoint_and_dashboard_use_real_totals() {
         .oneshot(Request::builder().uri("/").body(Body::empty()).unwrap())
         .await
         .unwrap();
-    let html = String::from_utf8_lossy(
-        &res.into_body().collect().await.unwrap().to_bytes(),
-    )
-    .to_string();
+    let html =
+        String::from_utf8_lossy(&res.into_body().collect().await.unwrap().to_bytes()).to_string();
     assert!(html.contains("/api/v1/dispatches/summary"));
     assert!(html.contains("Dados até"));
     assert!(!html.contains("Atualizado às ' + new Date()"));

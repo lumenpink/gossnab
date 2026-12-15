@@ -335,17 +335,40 @@ impl Database {
         kind_filter: Option<&str>,
         limit: usize,
     ) -> Result<Vec<crate::models::DispatchRecord>, String> {
-        let conn = self.conn.lock().map_err(|e| e.to_string())?;
-        let mut stmt = conn
-            .prepare(
-                "SELECT id, app, version, channel, kind, command, status, error_message, log_output, duration_ms, created_at, updated_at
-                 FROM dispatches ORDER BY created_at DESC LIMIT ?1",
-            )
-            .map_err(|e| e.to_string())?;
+        // Filtros no WHERE, antes do LIMIT (Ticket #80): filtrar em memória
+        // depois do limite escondia registros fora da primeira página.
+        let mut sql = String::from(
+            "SELECT id, app, version, channel, kind, command, status, error_message, log_output, duration_ms, created_at, updated_at FROM dispatches WHERE 1=1",
+        );
+        let mut values: Vec<rusqlite::types::Value> = Vec::new();
+        if let Some(a) = app_filter {
+            let a = a.trim();
+            if !a.is_empty() {
+                sql.push_str(" AND instr(LOWER(app), LOWER(?)) > 0");
+                values.push(rusqlite::types::Value::Text(a.to_string()));
+            }
+        }
+        if let Some(st) = status_filter {
+            let st = st.trim();
+            if !st.is_empty() {
+                sql.push_str(" AND LOWER(status) = LOWER(?)");
+                values.push(rusqlite::types::Value::Text(st.to_string()));
+            }
+        }
+        if let Some(k) = kind_filter {
+            let k = k.trim();
+            if !k.is_empty() {
+                sql.push_str(" AND LOWER(kind) = LOWER(?)");
+                values.push(rusqlite::types::Value::Text(k.to_string()));
+            }
+        }
+        sql.push_str(" ORDER BY created_at DESC LIMIT ?");
+        values.push(rusqlite::types::Value::Integer(limit.clamp(1, 500) as i64));
 
-        let cap = limit.clamp(1, 500) as i64;
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
         let rows = stmt
-            .query_map(params![cap], |row| {
+            .query_map(rusqlite::params_from_iter(values.iter()), |row| {
                 Ok(crate::models::DispatchRecord {
                     id: row.get(0)?,
                     app: row.get(1)?,
@@ -367,27 +390,53 @@ impl Database {
 
         let mut res = Vec::new();
         for r in rows {
-            let item = r.map_err(|e| e.to_string())?;
-            if let Some(a) = app_filter {
-                if !a.trim().is_empty()
-                    && !item.app.to_lowercase().contains(&a.trim().to_lowercase())
-                {
-                    continue;
-                }
-            }
-            if let Some(s) = status_filter {
-                if !s.trim().is_empty() && !item.status.eq_ignore_ascii_case(s.trim()) {
-                    continue;
-                }
-            }
-            if let Some(k) = kind_filter {
-                if !k.trim().is_empty() && !item.kind.eq_ignore_ascii_case(k.trim()) {
-                    continue;
-                }
-            }
-            res.push(item);
+            res.push(r.map_err(|e| e.to_string())?);
         }
         Ok(res)
+    }
+
+    /// Totais de dispatches calculados no banco (Ticket #80).
+    pub fn dispatch_summary(&self) -> Result<crate::models::DispatchSummary, String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let mut summary = crate::models::DispatchSummary::default();
+        summary.total = conn
+            .query_row("SELECT COUNT(*) FROM dispatches", [], |row| {
+                row.get::<_, i64>(0)
+            })
+            .map_err(|e| e.to_string())? as usize;
+        {
+            let mut stmt = conn
+                .prepare("SELECT status, COUNT(*) FROM dispatches GROUP BY status")
+                .map_err(|e| e.to_string())?;
+            let rows = stmt
+                .query_map([], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)? as usize))
+                })
+                .map_err(|e| e.to_string())?;
+            for r in rows {
+                let (status, count) = r.map_err(|e| e.to_string())?;
+                match status.as_str() {
+                    "success" => summary.success = count,
+                    "failed" => summary.failed = count,
+                    "running" => summary.running = count,
+                    "pending" => summary.pending = count,
+                    _ => {}
+                }
+            }
+        }
+        summary.bumps = conn
+            .query_row(
+                "SELECT COUNT(*) FROM dispatches WHERE kind = 'bump'",
+                [],
+                |row| row.get::<_, i64>(0),
+            )
+            .map_err(|e| e.to_string())? as usize;
+        summary.latest_updated_at = conn
+            .query_row("SELECT MAX(updated_at) FROM dispatches", [], |row| {
+                row.get::<_, Option<String>>(0)
+            })
+            .map_err(|e| e.to_string())?;
+        Ok(summary)
     }
 
     pub fn get_dispatch_by_id(

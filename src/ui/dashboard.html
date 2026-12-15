@@ -320,18 +320,29 @@
         const items = await res.json();
         lastItems = items;
         renderTable(items);
-        document.getElementById('last-sync').textContent = 'Atualizado às ' + new Date().toLocaleTimeString('pt-BR');
       } catch (err) {
         document.getElementById('last-sync').textContent = 'Erro ao sincronizar: ' + err.message;
       }
     }
 
+    async function loadSummary() {
+      try {
+        const res = await fetch('/api/v1/dispatches/summary');
+        const sum = await res.json();
+        document.getElementById('st-total').textContent = sum.total || 0;
+        document.getElementById('st-running').textContent = (sum.running || 0) + (sum.pending || 0);
+        document.getElementById('st-success').textContent = sum.success || 0;
+        document.getElementById('st-failed').textContent = sum.failed || 0;
+        document.getElementById('st-bumps').textContent = sum.bumps || 0;
+        document.getElementById('last-sync').textContent = sum.latest_updated_at
+          ? 'Dados até ' + fmtTime(sum.latest_updated_at)
+          : 'Sem dispatches registrados';
+      } catch (err) {
+        document.getElementById('last-sync').textContent = 'Erro ao carregar resumo: ' + err.message;
+      }
+    }
+
     function renderTable(items) {
-      document.getElementById('st-total').textContent = items.length;
-      document.getElementById('st-running').textContent = items.filter(i => i.status === 'running' || i.status === 'pending').length;
-      document.getElementById('st-success').textContent = items.filter(i => i.status === 'success').length;
-      document.getElementById('st-failed').textContent = items.filter(i => i.status === 'failed').length;
-      document.getElementById('st-bumps').textContent = items.filter(i => i.kind === 'bump').length;
 
       const tbody = document.getElementById('rows');
       if (!items.length) {
@@ -500,6 +511,7 @@
       } else if (isQueue) {
         loadQueue();
       } else {
+        loadSummary();
         loadDispatches();
       }
     }
@@ -517,6 +529,7 @@
     document.getElementById('btn-refresh').addEventListener('click', refreshActive);
 
     loadCatalog();
+    loadSummary();
     loadDispatches();
     loadQueue();
     setInterval(refreshActive, 5000);
