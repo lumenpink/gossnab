@@ -286,8 +286,10 @@ where
 
 /// Um tique da reconciliação periódica (a cada ~60s no daemon):
 /// candidatos = repos `dirty` (webhook de push) + repos ativos vencidos
-/// + fatia rotativa da varredura completa horária. Sem rajada no boot:
-/// o daemon agenda o primeiro tique para depois do intervalo inicial.
+/// + fatia rotativa da varredura completa horária.
+///
+/// Sem rajada no boot: o daemon agenda o primeiro tique para depois do
+/// intervalo inicial.
 pub fn run_reconciliation_tick(state: &Arc<AppState>, budget: &ReconcileBudget) {
     let Some(ref db) = state.db else {
         return;
