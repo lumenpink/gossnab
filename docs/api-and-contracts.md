@@ -163,6 +163,12 @@ A Gambi é um servidor fraco que roda quase tudo (~40 projetos); a reconciliaç�
 * Cada divergência corrigida (estado persistido diferente da forja) é contada e exposta em `GET /api/v1/ci/runs` (`divergences_corrected`), junto do `fetched_at` por repo/run — perda de webhook é visível, nunca silenciosa.
 * Requisições condicionais (ETag/If-Modified-Since) serão adotadas quando o cliente da forja as suportar; hoje a proteção de carga é o orçamento + backoff acima.
 
+#### 5.5 Dispatches: filtro no SQL e totais reais (Ticket #80)
+
+* `GET /api/v1/dispatches` aplica os filtros `app` (substring, sem distinção de caixa), `status` e `kind` no `WHERE` do SQL, **antes** do `LIMIT` — filtrar em memória depois do limite escondia registros fora da primeira página.
+* `GET /api/v1/dispatches/summary` devolve os totais calculados no banco (`total`, `success`, `failed`, `running`, `pending`, `bumps` e `latest_updated_at`). Os cartões do painel usam esse resumo, nunca a contagem da página filtrada exibida.
+* O selo de frescor do painel mostra `Dados até <latest_updated_at>` (o dado mais recente no banco), não a hora do navegador de quem está olhando.
+
 ---
 
 ### 6. Contratos de API para a CD (Kombinat)
