@@ -152,6 +152,17 @@ Princípio do ecossistema: **webhook gerencia, polling só reconcilia**.
 * Sem banco configurado (testes e uso efêmero), o comportamento em memória anterior é mantido como fallback.
 * O polling periódico não é fonte: ele apenas reconcilia o estado persistido com a forja, sob orçamento de carga próprio (Ticket #79).
 
+#### 5.4 Reconciliação com orçamento de carga (Ticket #79)
+
+A Gambi é um servidor fraco que roda quase tudo (~40 projetos); a reconciliação obedece a um orçamento explícito (`ReconcileBudget`, configurável por ambiente):
+
+* Varredura completa no máximo 1x/hora, diluída em fatias rotativas por minuto — nunca rajada, inclusive no boot, que lê o estado persistido e agenda a primeira fatia.
+* Concorrência máxima de 3 consultas simultâneas à forja e teto de requisições por minuto (padrão 12) com marcapasso (pacer); o que excede o orçamento é adiado, não descartado.
+* Repo ativo (`running`/`na fila`) é reconsultado como rede de segurança a cada ~5 min; repo finalizado não tem polling periódico.
+* Erro, timeout ou 429 aumenta o intervalo daquele repo (backoff exponencial de 60s até 1h) e marca o dado como velho.
+* Cada divergência corrigida (estado persistido diferente da forja) é contada e exposta em `GET /api/v1/ci/runs` (`divergences_corrected`), junto do `fetched_at` por repo/run — perda de webhook é visível, nunca silenciosa.
+* Requisições condicionais (ETag/If-Modified-Since) serão adotadas quando o cliente da forja as suportar; hoje a proteção de carga é o orçamento + backoff acima.
+
 ---
 
 ### 6. Contratos de API para a CD (Kombinat)
