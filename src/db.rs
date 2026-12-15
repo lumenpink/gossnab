@@ -398,12 +398,14 @@ impl Database {
     /// Totais de dispatches calculados no banco (Ticket #80).
     pub fn dispatch_summary(&self) -> Result<crate::models::DispatchSummary, String> {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
-        let mut summary = crate::models::DispatchSummary::default();
-        summary.total = conn
-            .query_row("SELECT COUNT(*) FROM dispatches", [], |row| {
-                row.get::<_, i64>(0)
-            })
-            .map_err(|e| e.to_string())? as usize;
+        let mut summary = crate::models::DispatchSummary {
+            total: conn
+                .query_row("SELECT COUNT(*) FROM dispatches", [], |row| {
+                    row.get::<_, i64>(0)
+                })
+                .map_err(|e| e.to_string())? as usize,
+            ..Default::default()
+        };
         {
             let mut stmt = conn
                 .prepare("SELECT status, COUNT(*) FROM dispatches GROUP BY status")
