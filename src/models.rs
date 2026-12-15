@@ -139,6 +139,25 @@ pub struct CiRunEntry {
     pub updated_at: String,
 }
 
+/// Registro persistido de uma transição de CI (Ticket #78).
+/// Fonte primária: webhooks `workflow_job`/`workflow_run`; o polling só reconcilia.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq, Eq)]
+pub struct CiStateRecord {
+    pub repo: String,
+    /// Chave estável da transição: `job:<id>` ou `run:<id>`.
+    pub run_key: String,
+    pub run_id: u64,
+    pub title: String,
+    /// Status normalizado (`running`, `na fila`, `ok`, `falha`).
+    pub status: String,
+    /// Status bruto vindo da forja (`in_progress`, `completed`, ...).
+    pub raw_status: String,
+    pub commit: String,
+    pub html_url: String,
+    /// Momento da transição real, não de uma varredura.
+    pub updated_at: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct CiRunsResponse {
     pub total: usize,

@@ -66,6 +66,23 @@ impl Database {
         )
         .map_err(|e| format!("Falha ao inicializar schema de dispatches: {}", e))?;
 
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS ci_runs (
+                repo TEXT NOT NULL,
+                run_key TEXT NOT NULL,
+                run_id INTEGER NOT NULL,
+                title TEXT NOT NULL,
+                status TEXT NOT NULL,
+                raw_status TEXT NOT NULL,
+                commit_sha TEXT NOT NULL,
+                html_url TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY (repo, run_key)
+            )",
+            [],
+        )
+        .map_err(|e| format!("Falha ao inicializar schema de ci_runs: {}", e))?;
+
         // Migração aditiva idempotente para bancos já existentes
         for alter in [
             "ALTER TABLE repos ADD COLUMN aliases TEXT",
@@ -442,6 +459,88 @@ impl Database {
         )
         .map_err(|e| e.to_string())?;
         Ok(())
+    }
+
+    /// Insere ou atualiza uma transição de CI persistida (Ticket #78).
+    pub fn upsert_ci_state(&self, rec: &crate::models::CiStateRecord) -> Result<(), String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        conn.execute(
+            "INSERT INTO ci_runs (repo, run_key, run_id, title, status, raw_status, commit_sha, html_url, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+             ON CONFLICT(repo, run_key) DO UPDATE SET
+                run_id = excluded.run_id,
+                title = excluded.title,
+                status = excluded.status,
+                raw_status = excluded.raw_status,
+                commit_sha = excluded.commit_sha,
+                html_url = excluded.html_url,
+                updated_at = excluded.updated_at",
+            params![
+                rec.repo,
+                rec.run_key,
+                rec.run_id as i64,
+                rec.title,
+                rec.status,
+                rec.raw_status,
+                rec.commit,
+                rec.html_url,
+                rec.updated_at,
+            ],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    /// Lista todo o estado de CI persistido, mais recente primeiro.
+    pub fn list_ci_state(&self) -> Result<Vec<crate::models::CiStateRecord>, String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT repo, run_key, run_id, title, status, raw_status, commit_sha, html_url, updated_at
+                 FROM ci_runs ORDER BY updated_at DESC, run_id DESC",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok(crate::models::CiStateRecord {
+                    repo: row.get(0)?,
+                    run_key: row.get(1)?,
+                    run_id: row.get::<_, i64>(2)? as u64,
+                    title: row.get(3)?,
+                    status: row.get(4)?,
+                    raw_status: row.get(5)?,
+                    commit: row.get(6)?,
+                    html_url: row.get(7)?,
+                    updated_at: row.get(8)?,
+                })
+            })
+            .map_err(|e| e.to_string())?;
+        let mut res = Vec::new();
+        for r in rows {
+            res.push(r.map_err(|e| e.to_string())?);
+        }
+        Ok(res)
+    }
+
+    /// Fecha os registros ativos de uma run quando o `workflow_run` conclui:
+    /// jobs daquela run herdam o status final da run.
+    pub fn close_ci_state_for_run(
+        &self,
+        repo: &str,
+        run_id: u64,
+        status: &str,
+        raw_status: &str,
+        updated_at: &str,
+    ) -> Result<usize, String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let affected = conn
+            .execute(
+                "UPDATE ci_runs SET status = ?1, raw_status = ?2, updated_at = ?3
+                 WHERE repo = ?4 AND run_id = ?5 AND status IN ('running', 'na fila')",
+                params![status, raw_status, updated_at, repo, run_id as i64],
+            )
+            .map_err(|e| e.to_string())?;
+        Ok(affected)
     }
 }
 

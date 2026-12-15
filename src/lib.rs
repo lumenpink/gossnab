@@ -275,6 +275,12 @@ pub async fn get_healthz() -> &'static str {
     )
 )]
 pub async fn get_queue(State(state): State<Arc<AppState>>) -> Json<QueueResponse> {
+    // Fonte primária (Ticket #78): estado de CI persistido via webhook.
+    if let Some(ref db) = state.db {
+        if let Ok(records) = db.list_ci_state() {
+            return Json(queue_response_from_state(&records));
+        }
+    }
     let jobs = state.active_jobs.read().unwrap();
     let mut queue: Vec<QueueItem> = jobs.values().cloned().collect();
     queue.sort_by(|a, b| a.app.cmp(&b.app).then_with(|| a.job_id.cmp(&b.job_id)));
@@ -282,6 +288,81 @@ pub async fn get_queue(State(state): State<Arc<AppState>>) -> Json<QueueResponse
         active_jobs_count: queue.len(),
         queue,
     })
+}
+
+/// Deriva a fila ativa do estado de CI persistido: apenas runs/jobs
+/// em `running` ou `na fila`, com o status bruto da forja.
+pub fn queue_response_from_state(records: &[crate::models::CiStateRecord]) -> QueueResponse {
+    let mut queue: Vec<QueueItem> = records
+        .iter()
+        .filter(|r| r.status == "running" || r.status == "na fila")
+        .map(|r| QueueItem {
+            job_id: r
+                .run_key
+                .split(':')
+                .nth(1)
+                .unwrap_or(&r.run_key)
+                .to_string(),
+            app: r.repo.clone(),
+            forge: "forgejo".to_string(),
+            status: r.raw_status.clone(),
+            job: r.title.clone(),
+            commit: r.commit.clone(),
+        })
+        .collect();
+    queue.sort_by(|a, b| a.app.cmp(&b.app).then_with(|| a.job_id.cmp(&b.job_id)));
+    QueueResponse {
+        active_jobs_count: queue.len(),
+        queue,
+    }
+}
+
+/// Monta a resposta de `/api/v1/ci/runs` a partir do estado persistido:
+/// uma entrada por repo (a transição mais recente), ordenada por prioridade.
+pub fn ci_runs_response_from_state(records: &[crate::models::CiStateRecord]) -> CiRunsResponse {
+    let mut latest: std::collections::HashMap<&str, &crate::models::CiStateRecord> =
+        std::collections::HashMap::new();
+    for rec in records {
+        let replace = match latest.get(rec.repo.as_str()) {
+            None => true,
+            Some(cur) => {
+                (rec.updated_at.as_str(), rec.run_id) > (cur.updated_at.as_str(), cur.run_id)
+            }
+        };
+        if replace {
+            latest.insert(rec.repo.as_str(), rec);
+        }
+    }
+    let mut entries: Vec<CiRunEntry> = latest
+        .values()
+        .map(|r| CiRunEntry {
+            id: r.run_id,
+            repo: r.repo.clone(),
+            title: r.title.clone(),
+            status: r.status.clone(),
+            commit: r.commit.clone(),
+            html_url: r.html_url.clone(),
+            updated_at: r.updated_at.clone(),
+        })
+        .collect();
+    entries.sort_by(|a, b| {
+        ci_status_priority(&a.status)
+            .cmp(&ci_status_priority(&b.status))
+            .then_with(|| b.id.cmp(&a.id))
+    });
+    entries.truncate(100);
+    let running = entries.iter().filter(|e| e.status == "running").count();
+    let queued = entries.iter().filter(|e| e.status == "na fila").count();
+    let ok = entries.iter().filter(|e| e.status == "ok").count();
+    let failed = entries.iter().filter(|e| e.status == "falha").count();
+    CiRunsResponse {
+        total: entries.len(),
+        running,
+        queued,
+        ok,
+        failed,
+        runs: entries,
+    }
 }
 
 /// Normaliza o status/conclusão do Forgejo/GitHub para os 4 rótulos compactos de CI.
@@ -544,6 +625,13 @@ pub fn refresh_active_or_dirty_ci_runs(state: &Arc<AppState>) {
 pub async fn get_ci_runs(State(state): State<Arc<AppState>>) -> Json<CiRunsResponse> {
     use std::sync::atomic::{AtomicBool, Ordering};
     static REFRESHING: AtomicBool = AtomicBool::new(false);
+
+    // Fonte primária (Ticket #78): estado persistido via webhook, sem polling.
+    if let Some(ref db) = state.db {
+        if let Ok(records) = db.list_ci_state() {
+            return Json(ci_runs_response_from_state(&records));
+        }
+    }
 
     let cached_payload = {
         let cache = state.ci_runs_cache.read().unwrap();
@@ -1025,14 +1113,86 @@ pub async fn post_forgejo_webhook(
             active.insert(
                 job_id.clone(),
                 QueueItem {
-                    job_id,
-                    app,
+                    job_id: job_id.clone(),
+                    app: app.clone(),
                     forge: "forgejo".to_string(),
-                    status,
-                    job: job_name,
-                    commit,
+                    status: status.clone(),
+                    job: job_name.clone(),
+                    commit: commit.clone(),
                 },
             );
+        }
+        drop(active);
+
+        // Persistência da transição (Ticket #78): o webhook é a fonte primária.
+        if let Some(ref db) = state.db {
+            let job_id_num: u64 = job["id"].as_u64().unwrap_or(0);
+            let run_id: u64 = job["run_id"].as_u64().unwrap_or(job_id_num);
+            let conclusion = job["conclusion"].as_str();
+            let normalized = normalize_ci_status(&status, conclusion).to_string();
+            let short_sha = if commit.len() >= 7 {
+                commit[..7].to_string()
+            } else {
+                commit.clone()
+            };
+            let updated_at = job["updated_at"]
+                .as_str()
+                .map(|s| s.to_string())
+                .unwrap_or_else(|| chrono::Utc::now().to_rfc3339());
+            let _ = db.upsert_ci_state(&crate::models::CiStateRecord {
+                repo: app.clone(),
+                run_key: format!("job:{}", job_id_num),
+                run_id,
+                title: job_name.clone(),
+                status: normalized,
+                raw_status: status.clone(),
+                commit: short_sha,
+                html_url: job["html_url"].as_str().unwrap_or("").to_string(),
+                updated_at,
+            });
+        }
+    }
+
+    // workflow_run: conclusão da run fecha os jobs ativos daquela run (Ticket #78)
+    if let Some(run) = payload.get("workflow_run") {
+        let app = payload["repository"]["name"]
+            .as_str()
+            .unwrap_or("unknown")
+            .to_string();
+        let run_id: u64 = run["id"].as_u64().unwrap_or(0);
+        let status = run["status"].as_str().unwrap_or("").to_string();
+        let conclusion = run["conclusion"].as_str();
+        let normalized = normalize_ci_status(&status, conclusion).to_string();
+        let commit_raw = run["head_sha"].as_str().unwrap_or("").to_string();
+        let short_sha = if commit_raw.len() >= 7 {
+            commit_raw[..7].to_string()
+        } else {
+            commit_raw
+        };
+        let updated_at = run["updated_at"]
+            .as_str()
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| chrono::Utc::now().to_rfc3339());
+        if let Some(ref db) = state.db {
+            let _ = db.upsert_ci_state(&crate::models::CiStateRecord {
+                repo: app.clone(),
+                run_key: format!("run:{}", run_id),
+                run_id,
+                title: run["name"]
+                    .as_str()
+                    .or_else(|| run["display_title"].as_str())
+                    .unwrap_or("workflow")
+                    .to_string(),
+                status: normalized.clone(),
+                raw_status: status.clone(),
+                commit: short_sha,
+                html_url: run["html_url"].as_str().unwrap_or("").to_string(),
+                updated_at: updated_at.clone(),
+            });
+            if status == "completed" {
+                let _ =
+                    db.close_ci_state_for_run(&app, run_id, &normalized, "completed", &updated_at);
+            }
         }
     }
 
