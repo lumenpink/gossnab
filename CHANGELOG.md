@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Bug Fixes
+- **estado:** artefatos de staging e deployments persistidos em SQLite e reaper de dispatches órfãos na subida e por idade (closes #81)
 - **dispatches:** filtros aplicados no SQL antes do LIMIT e totais reais do banco nos cartões do painel via /api/v1/dispatches/summary (closes #80)
 - **ci:** polling reduzido a reconciliação com orçamento de carga (concorrência e req/min limitados, backoff por repo, sem rajada no boot) e divergências contadas (closes #79)
 - **ci:** estado de CI persistido em SQLite a partir dos webhooks workflow_job/workflow_run, com ci/runs e queue lendo da mesma fonte (closes #78)
