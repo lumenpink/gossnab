@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Bug Fixes
+- **ci:** estado de CI persistido em SQLite a partir dos webhooks workflow_job/workflow_run, com ci/runs e queue lendo da mesma fonte (closes #78)
 - **forge:** confiar na CA da plataforma (platform-verifier), Authorization Bearer e token do ~/.env (closes #71)
 
 ## [0.1.0] - 2026-12-06
