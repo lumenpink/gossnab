@@ -142,6 +142,16 @@ Retorna a visão panorâmica consolidada em tempo real para o Cockpit Mayak e da
 * Atualiza qualquer transição de estado que tenha sido perdida por instabilidades transientes de rede.
 * O estado em memória é sincronizado atomicamente via `RwLock`, garantindo leituras < 5ms em `GET /api/v1/queue`.
 
+#### 5.3 Estado de CI persistido: webhook como fonte primária (Ticket #78)
+
+Princípio do ecossistema: **webhook gerencia, polling só reconcilia**.
+
+* As transições de CI entram pelos webhooks do Forgejo (`workflow_job` e `workflow_run`) e são persistidas em SQLite, na tabela `ci_runs` (repo, chave da run/job, título, status normalizado, status bruto, commit, URL e `updated_at` da transição real).
+* `GET /api/v1/ci/runs` e `GET /api/v1/queue` leem dessa mesma fonte persistida quando há banco configurado: a fila ativa é derivada das runs persistidas em `running`/`na fila`, e o painel exibe o `updated_at` da transição, não a hora de uma varredura.
+* Restart do `gossnabd` não perde o estado de CI.
+* Sem banco configurado (testes e uso efêmero), o comportamento em memória anterior é mantido como fallback.
+* O polling periódico não é fonte: ele apenas reconcilia o estado persistido com a forja, sob orçamento de carga próprio (Ticket #79).
+
 ---
 
 ### 6. Contratos de API para a CD (Kombinat)
