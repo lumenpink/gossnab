@@ -100,6 +100,24 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 }
             });
 
+            // Reconciliação do GitHub (Ticket #94): webhook perdido do
+            // check_suite é recuperado por polling lento (600 s) das
+            // check suites dos repos catalogados — mesma decisão e
+            // mesma idempotência do webhook; polling só reconcilia.
+            let gh_state = std::sync::Arc::clone(&state);
+            tokio::spawn(async move {
+                let mut interval = tokio::time::interval(tokio::time::Duration::from_secs(600));
+                interval.tick().await;
+                loop {
+                    interval.tick().await;
+                    let s = std::sync::Arc::clone(&gh_state);
+                    let _ = tokio::task::spawn_blocking(move || {
+                        crate::github_webhook::run_github_reconcile_tick(&s)
+                    })
+                    .await;
+                }
+            });
+
             // Reaper de órfãos (Ticket #81): na subida, todo dispatch
             // pending/running é órfão por definição; depois, recolhimento
             // periódico por idade máxima configurável.

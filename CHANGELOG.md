@@ -14,6 +14,7 @@
 ## [Unreleased]
 
 ### Features
+- **webhooks:** webhook do GitHub valida assinatura e checks verdes (`check_suite`) e despacha o publish da dev pro Kombinat, exatamente um despacho por (repo, SHA), com reconciliação por polling (closes #94 - ph9)
 - **scaffold:** `gn new` executa o rito do Dia Zero — verifica o ticket de inauguração na forja antes de qualquer ação, init local, `cccp start` antes do primeiro arquivo e anatomia sobre a branch do ticket; não cria mais repo nem ticket (closes #92 - ph9)
 
 ### Bug Fixes

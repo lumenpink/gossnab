@@ -65,6 +65,11 @@ async fn test_forgejo_webhook_package_created() {
 
 #[tokio::test]
 async fn test_github_webhook_accepted() {
+    // Desde o gossnab#94 o endpoint valida a assinatura HMAC: o
+    // aceite (202) é para evento bem-formado E assinado com o
+    // segredo configurado. Evento workflow_run é aceito e ignorado
+    // (o gatilho do publish da dev é a check_suite).
+    std::env::set_var("GOSSNAB_GITHUB_WEBHOOK_SECRET", "segredo-webhooks-test");
     let app = gossnab::app_router();
 
     let payload = r#"{
@@ -79,16 +84,23 @@ async fn test_github_webhook_accepted() {
         }
     }"#;
 
+    let signature = format!(
+        "sha256={}",
+        gossnab::github_webhook::hmac_sha256_hex("segredo-webhooks-test", payload.as_bytes())
+    );
+
     let req = Request::builder()
         .method("POST")
         .uri("/api/v1/webhooks/github")
         .header("content-type", "application/json")
         .header("x-github-event", "workflow_run")
+        .header("x-hub-signature-256", signature)
         .body(Body::from(payload))
         .unwrap();
 
     let res = app.oneshot(req).await.unwrap();
     assert_eq!(res.status(), StatusCode::ACCEPTED);
+    std::env::remove_var("GOSSNAB_GITHUB_WEBHOOK_SECRET");
 }
 
 #[tokio::test]

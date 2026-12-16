@@ -95,8 +95,9 @@ O Gossnab ingere eventos brutos emitidos pelas forjas em tempo real, sem que a e
   * `package`: Identifica a publicação de novo artefato no Generic Package Registry e cria o registro em `StagingArtifact` com status `pending_cd`.
 
 #### 4.2 `POST /api/v1/webhooks/github`
-* **Autenticação:** Header `X-Hub-Signature-256`.
-* **Eventos Processados:** `workflow_job`, `workflow_run`, `release`.
+* **Autenticação:** Header `X-Hub-Signature-256` (HMAC-SHA256 do corpo bruto com o segredo da env `GOSSNAB_GITHUB_WEBHOOK_SECRET`). Sem segredo configurado, o endpoint recusa tudo (503, fail-closed); assinatura inválida recebe 401.
+* **Eventos Processados:** `check_suite` concluída (`action = completed`). Os demais eventos são aceitos (202) e ignorados.
+* **Efeito (gossnab#94, contrato com o kombinat#58):** suíte verde (`conclusion = success`) de repo catalogado, com SHA íntegro e ainda não despachado, gera exatamente um despacho `publish-dev` pro Kombinat: `kn publish crate --repo <dono/nome> --sha <sha>` — exatamente um por (repo, SHA). Webhook perdido é recuperado pela reconciliação por polling das check suites (mesma decisão, mesma idempotência).
 
 #### 4.3 `POST /api/v1/webhooks/sourcehut`
 * **Autenticação:** Assinatura do webhook validada via segredo da SourceHut.

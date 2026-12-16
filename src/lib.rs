@@ -7,6 +7,7 @@ pub mod convergence;
 pub mod db;
 pub mod editor;
 pub mod forges;
+pub mod github_webhook;
 pub mod hooks;
 pub mod models;
 pub mod repo_top;
@@ -1479,14 +1480,29 @@ pub async fn post_forgejo_webhook(
     path = "/api/v1/webhooks/github",
     request_body = serde_json::Value,
     responses(
-        (status = 202, description = "Webhook GitHub aceito para processamento assíncrono")
+        (status = 202, description = "Webhook GitHub aceito; check_suite verde de repo catalogado despacha o publish da dev pro Kombinat"),
+        (status = 401, description = "Assinatura X-Hub-Signature-256 ausente ou inválida"),
+        (status = 503, description = "Segredo do webhook não configurado (fail-closed)")
     )
 )]
 pub async fn post_github_webhook(
-    State(_state): State<Arc<AppState>>,
-    Json(_payload): Json<serde_json::Value>,
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+    body: axum::body::Bytes,
 ) -> StatusCode {
-    StatusCode::ACCEPTED
+    let secret = std::env::var("GOSSNAB_GITHUB_WEBHOOK_SECRET").ok();
+    let event = headers.get("x-github-event").and_then(|v| v.to_str().ok());
+    let signature = headers
+        .get("x-hub-signature-256")
+        .and_then(|v| v.to_str().ok());
+    let (status, _decision) = crate::github_webhook::handle_github_webhook(
+        &state,
+        secret.as_deref(),
+        event,
+        signature,
+        &body,
+    );
+    status
 }
 
 #[utoipa::path(

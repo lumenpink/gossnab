@@ -295,7 +295,11 @@ paths:
         required: true
       responses:
         '202':
-          description: Webhook GitHub aceito para processamento assíncrono
+          description: Webhook GitHub aceito; check_suite verde de repo catalogado despacha o publish da dev pro Kombinat
+        '401':
+          description: Assinatura X-Hub-Signature-256 ausente ou inválida
+        '503':
+          description: Segredo do webhook não configurado (fail-closed)
   /api/v1/webhooks/sourcehut:
     post:
       tags:
@@ -849,4 +853,3 @@ components:
 tags:
 - name: Gossnab
   description: Fonte Única da Verdade de Releases, Artefatos e Fila Integrada
-
