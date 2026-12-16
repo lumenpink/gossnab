@@ -815,11 +815,7 @@ pub fn reap_orphan_dispatches(state: &AppState, max_age: Option<std::time::Durat
                         state.notifier.detail_url(&rec.id).as_deref(),
                         now,
                     );
-                    for (kind, result) in state.notifier.notify(&event, now) {
-                        if let Err(e) = result {
-                            eprintln!("★ [NOTIFICAÇÕES] falha ao notificar via {:?}: {}", kind, e);
-                        }
-                    }
+                    crate::notifications::notify_and_log(&state.notifier, &event, now);
                 }
             }
             n

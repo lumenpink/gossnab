@@ -150,14 +150,7 @@ pub fn reconcile_forge_packages(
         Err(e) => {
             let now = chrono::Utc::now().timestamp();
             let event = crate::notifications::NotificationEvent::reconcile_cycle_error(&e, now);
-            for (kind, result) in state.notifier.notify(&event, now) {
-                if let Err(err) = result {
-                    eprintln!(
-                        "★ [NOTIFICAÇÕES] falha ao notificar via {:?}: {}",
-                        kind, err
-                    );
-                }
-            }
+            crate::notifications::notify_and_log(&state.notifier, &event, now);
             return Err(e);
         }
     };
@@ -207,14 +200,7 @@ pub fn reconcile_forge_packages(
                 failures,
                 now,
             );
-            for (kind, result) in state.notifier.notify(&event, now) {
-                if let Err(err) = result {
-                    eprintln!(
-                        "★ [NOTIFICAÇÕES] falha ao notificar via {:?}: {}",
-                        kind, err
-                    );
-                }
-            }
+            crate::notifications::notify_and_log(&state.notifier, &event, now);
         }
     }
 

@@ -665,6 +665,16 @@ impl Notifier {
     }
 }
 
+/// Notifica e registra em log o resultado por canal: a falha de um
+/// canal nunca se propaga para quem disparou o evento.
+pub fn notify_and_log(notifier: &Notifier, event: &NotificationEvent, now_unix: i64) {
+    for (kind, result) in notifier.notify(event, now_unix) {
+        if let Err(e) = result {
+            eprintln!("★ [NOTIFICAÇÕES] falha ao notificar via {:?}: {}", kind, e);
+        }
+    }
+}
+
 /// Entrega um evento a partir de contexto async sem bloquear o
 /// runtime: o poster real (ureq) é bloqueante, então a entrega roda
 /// em `spawn_blocking`. Falhas são só registradas em log.
