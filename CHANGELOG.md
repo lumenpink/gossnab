@@ -14,6 +14,7 @@
 ## [Unreleased]
 
 ### Features
+- **auth:** autenticação de entrada segmentada — matriz rota→segmento (público, read/admin via Authelia atrás de proxy confiável ou token de serviço `goss_svc_` com escopos, deploy só com token de escrita, webhooks com segredo HMAC) e fail-closed para rotas fora da matriz (closes #83 - ph9)
 - **editor:** molde de criação de ticket aposentado — o editor abre com o buffer vazio e a higiene de tickets fica só com os validadores do lunokhod (closes #95 - ph9)
 - **webhooks:** webhook do GitHub valida assinatura e checks verdes (`check_suite`) e despacha o publish da dev pro Kombinat, exatamente um despacho por (repo, SHA), com reconciliação por polling (closes #94 - ph9)
 - **scaffold:** `gn new` executa o rito do Dia Zero — verifica o ticket de inauguração na forja antes de qualquer ação, init local, `cccp start` antes do primeiro arquivo e anatomia sobre a branch do ticket; não cria mais repo nem ticket (closes #92 - ph9)
