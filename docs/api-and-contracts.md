@@ -185,6 +185,15 @@ A Gambi é um servidor fraco que roda quase tudo (~40 projetos); a reconciliaç�
 * Corte nunca é silencioso: quando bytes são descartados, o log persistido começa com o marcador `[log truncado: X bytes descartados]`, onde X é o total acumulado de bytes descartados naquele dispatch. O marcador é metadado e não conta no teto.
 * Ao fim do processo, o resultado (`success`/`failed`, duração e mensagem de erro derivada de stderr/stdout) é gravado como antes, com o log final já truncado e sinalizado quando aplicável.
 
+#### 5.8 Releases de apps: fonte única da verdade (Ticket #86)
+
+`GET /api/v1/apps/{slug}/update` e o campo `apps` de `GET /api/v1/catalog` leem uma única fonte real: a tabela persistida `app_releases` (com fallback em memória sem banco, no mesmo padrão das seções 5.3 e 5.6). Nenhuma versão, SHA-256, URL ou data é constante no código.
+
+* **Como uma release nasce:** somente de um `DeploymentEvent` com `status = "success"` (`POST /api/v1/events/deployment`, §6.2). No ato do registro, o Gossnab faz snapshot do `StagingArtifact` referenciado por `artifact_id` — `version`, `channel`, `sha256` e `staging_download_url` são os valores reais registrados para aquele artefato — e grava a release com `published_at` igual ao instante do registro, **antes** de purgar o artefato de staging. Evento de deployment sem artefato correspondente, ou com `status != "success"`, não publica release nenhuma: sem dado real, não há versão a anunciar.
+* **Por que esta fonte, e não o `banca.json`:** no momento da implementação não existe no Gossnab nenhum leitor nem produtor de `banca.json`; a cadeia staging → deployment já é persistida (Tickets #81/#82) e é a única que carrega SHA-256 e URL reais por versão. Inventar um leitor de manifesto externo criaria uma segunda fonte sem produtor conhecido.
+* **`GET /api/v1/apps/{slug}/update?channel=...`:** devolve a release mais recente (maior `published_at`/ordem de registro) daquele slug **naquele canal** (padrão `stable`), com `latest_version`, `sha256`, `download_url` e `published_at` da release. Slug sem release no canal → `404` explícito, nunca uma versão inventada.
+* **`GET /api/v1/catalog`:** `apps` é derivado das mesmas releases — uma entrada por app, com a release mais recente dele (qualquer canal), `name`/`description` vindos do `RepoEntry` catalogado de mesmo slug/nome quando ele existe (senão o slug como nome e descrição vazia). Sem releases, `apps` é lista vazia. Os `repos` do catálogo não mudam.
+
 ---
 
 ### 6. Contratos de API para a CD (Kombinat)
@@ -244,6 +253,7 @@ Exemplo canônico (é este JSON, campo a campo, que o cliente do Kombinat deve e
 * **Efeito no Gossnab (somente no sucesso):**
   1. Remove o `StagingArtifact` de `pending-cd` (em memória e no SQLite, quando há banco).
   2. Registra o `DeploymentEvent` no histórico de deployments.
+  3. Se `status = "success"` e o artefato referenciado existe, publica a release do app (§5.8): snapshot de versão, canal, SHA-256 e URL do artefato em `app_releases`, feito antes da purga do item 1.
 * **Versionamento:** campo novo ou mudança de tipo exige revisão coordenada do contrato (provedor publica nova revisão do OpenAPI e o consumidor atualiza o snapshot no mesmo ciclo); não há compatibilidade silenciosa com formatos anteriores.
 
 ---
@@ -253,7 +263,7 @@ Exemplo canônico (é este JSON, campo a campo, que o cliente do Kombinat deve e
 Endpoints públicos de alta performance em cache:
 
 #### 7.1 `GET /api/v1/apps/{slug}/update?channel={stable|dev}`
-Suporta o subcomando de auto-atualização do perfil Kollontai (`<slug> check-update` / `<slug> update`):
+Suporta o subcomando de auto-atualização do perfil Kollontai (`<slug> check-update` / `<slug> update`). Os valores vêm da release registrada mais recente do slug naquele canal (§5.8); slug sem release no canal recebe `404`. Exemplo de resposta para uma release registrada:
 ```json
 {
   "app": "lauda",
@@ -266,7 +276,7 @@ Suporta o subcomando de auto-atualização do perfil Kollontai (`<slug> check-up
 ```
 
 #### 7.2 `GET /api/v1/catalog`
-Alimenta dinamicamente a vitrine web da Banca (`banca.2lp.in`), listando todos os aplicativos, canais ativos, contagem de downloads e histórico auditado.
+Alimenta dinamicamente a vitrine web da Banca (`banca.2lp.in`), listando todos os aplicativos, canais ativos, contagem de downloads e histórico auditado. O campo `apps` é derivado das releases registradas (§5.8), nunca de constantes; sem releases, é lista vazia.
 
 ---
 

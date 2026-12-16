@@ -15,11 +15,13 @@
 
 ### Features
 - **dispatch:** log do `kn` capturado em fluxo com flush parcial em `dispatches.log_output` (visível em `GET /api/v1/dispatches/{id}` de dispatch `running`), teto configurável `GOSSNAB_DISPATCH_LOG_MAX_BYTES` (padrão 64 KiB) e truncamento sinalizado com `[log truncado: X bytes descartados]` (closes #87 - ph9)
+- **notificações:** Gossnab emite falhas e marcos de despacho via ntfy e Telegram — falha, falha repetida no teto de reconciliação, dispatch preso e erro de ciclo, com dedup, janela de silêncio e resumo agregado de sucessos (closes #85 - ph9)
 - **editor:** molde de criação de ticket aposentado — o editor abre com o buffer vazio e a higiene de tickets fica só com os validadores do lunokhod (closes #95 - ph9)
 - **webhooks:** webhook do GitHub valida assinatura e checks verdes (`check_suite`) e despacha o publish da dev pro Kombinat, exatamente um despacho por (repo, SHA), com reconciliação por polling (closes #94 - ph9)
 - **scaffold:** `gn new` executa o rito do Dia Zero — verifica o ticket de inauguração na forja antes de qualquer ação, init local, `cccp start` antes do primeiro arquivo e anatomia sobre a branch do ticket; não cria mais repo nem ticket (closes #92 - ph9)
 
 ### Bug Fixes
+- **catalog:** update e catálogo de apps leem releases reais registradas (SSOT `app_releases` alimentada por deployment com sucesso, snapshot do artefato de staging); slug sem release recebe 404, sem constantes de versão/SHA (closes #86 - ph9)
 - **contrato:** evento de deployment Gossnab↔Kombinat em contrato único versionado — OpenAPI com campos descritos e erros 400/422, spec permanente e teste de contrato cruzado com o JSON canônico (closes #82 - ph9)
 - **estado:** artefatos de staging e deployments persistidos em SQLite e reaper de dispatches órfãos na subida e por idade (closes #81)
 - **dispatches:** filtros aplicados no SQL antes do LIMIT e totais reais do banco nos cartões do painel via /api/v1/dispatches/summary (closes #80)
