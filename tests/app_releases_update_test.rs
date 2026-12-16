@@ -35,8 +35,22 @@ fn artifact(id: Uuid) -> StagingArtifact {
 }
 
 async fn publish(state: &Arc<AppState>, app_router: axum::Router, status: &str) {
+    publish_version(state, app_router, status, "2.7.1", SHA, URL).await
+}
+
+async fn publish_version(
+    state: &Arc<AppState>,
+    app_router: axum::Router,
+    status: &str,
+    version: &str,
+    sha: &str,
+    url: &str,
+) {
     let id = Uuid::new_v4();
-    let art = artifact(id);
+    let mut art = artifact(id);
+    art.version = version.to_string();
+    art.sha256 = sha.to_string();
+    art.staging_download_url = url.to_string();
     if let Some(ref db) = state.db {
         db.upsert_staging_artifact(&art).unwrap();
     }
@@ -44,7 +58,7 @@ async fn publish(state: &Arc<AppState>, app_router: axum::Router, status: &str) 
     let event = DeploymentEvent {
         artifact_id: id,
         app: "exemplo".to_string(),
-        version: "2.7.1".to_string(),
+        version: version.to_string(),
         channel: "stable".to_string(),
         status: status.to_string(),
         staging_purged: true,
@@ -169,4 +183,73 @@ async fn test_releases_persist_in_db_across_state_rebuild() {
     let upd: AppUpdateResponse = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(upd.latest_version, "2.7.1");
     assert_eq!(upd.sha256, SHA);
+}
+
+#[tokio::test]
+async fn test_update_returns_latest_registered_release() {
+    let state = Arc::new(AppState::default());
+    let app = app_router_with_state(state.clone());
+    publish(&state, app.clone(), "success").await;
+    let sha2 = "f".repeat(64);
+    let url2 = "https://gambi.2lp.in/api/packages/lumen/generic/exemplo/2.8.0/exemplo-2.8.0.tar.gz";
+    publish_version(&state, app.clone(), "success", "2.8.0", &sha2, url2).await;
+
+    let (status, bytes) = get(app.clone(), "/api/v1/apps/exemplo/update").await;
+    assert_eq!(status, StatusCode::OK);
+    let upd: AppUpdateResponse = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(upd.latest_version, "2.8.0");
+    assert_eq!(upd.sha256, sha2);
+    assert_eq!(upd.download_url, url2);
+
+    // Catálogo: uma única entrada por app, com a release mais recente.
+    let (status, bytes) = get(app, "/api/v1/catalog").await;
+    assert_eq!(status, StatusCode::OK);
+    let cat: CatalogResponse = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(cat.apps.len(), 1);
+    assert_eq!(cat.apps[0].latest_version, "2.8.0");
+}
+
+#[test]
+fn test_catalog_apps_pure_boundaries() {
+    use gossnab::catalog_apps_from_releases;
+    use gossnab::models::{AppRelease, RepoEntry};
+
+    // Sem releases → sem apps, mesmo com repos catalogados.
+    let repos = vec![RepoEntry {
+        name: "exemplo".to_string(),
+        slug: "lumen/exemplo".to_string(),
+        description: "App de exemplo".to_string(),
+        ..Default::default()
+    }];
+    assert!(catalog_apps_from_releases(&[], &repos).is_empty());
+
+    // Nome/descrição vêm do RepoEntry pareado pelo nome do repo.
+    let rel = AppRelease {
+        app: "exemplo".to_string(),
+        version: "2.7.1".to_string(),
+        channel: "stable".to_string(),
+        sha256: SHA.to_string(),
+        download_url: URL.to_string(),
+        published_at: "2026-12-16T10:00:00+00:00".to_string(),
+    };
+    let apps = catalog_apps_from_releases(&[rel], &repos);
+    assert_eq!(apps.len(), 1);
+    assert_eq!(apps[0].name, "exemplo");
+    assert_eq!(apps[0].description, "App de exemplo");
+
+    // Sem RepoEntry correspondente: slug como nome, descrição vazia —
+    // nada inventado.
+    let apps = catalog_apps_from_releases(
+        &[AppRelease {
+            app: "orfao".to_string(),
+            version: "0.1.0".to_string(),
+            channel: "dev".to_string(),
+            sha256: SHA.to_string(),
+            download_url: URL.to_string(),
+            published_at: "2026-12-16T10:00:00+00:00".to_string(),
+        }],
+        &[],
+    );
+    assert_eq!(apps[0].name, "orfao");
+    assert_eq!(apps[0].description, "");
 }
