@@ -859,6 +859,27 @@ pub async fn post_deployment_event(
     State(state): State<Arc<AppState>>,
     Json(event): Json<DeploymentEvent>,
 ) -> &'static str {
+    // Ticket #86: deployment com sucesso publica a release do app,
+    // com snapshot do artefato de staging (SHA-256 e URL reais)
+    // ANTES da purga. Sem artefato correspondente, nada é publicado:
+    // sem dado real, não há versão a anunciar.
+    if event.status == "success" {
+        let artifact = find_staging_artifact(&state, &event.artifact_id);
+        if let Some(art) = artifact {
+            let release = AppRelease {
+                app: event.app.clone(),
+                version: event.version.clone(),
+                channel: event.channel.clone(),
+                sha256: art.sha256,
+                download_url: art.staging_download_url,
+                published_at: chrono::Utc::now().to_rfc3339(),
+            };
+            if let Some(ref db) = state.db {
+                let _ = db.insert_app_release(&release);
+            }
+            state.app_releases.write().unwrap().push(release);
+        }
+    }
     if let Some(ref db) = state.db {
         let _ = db.insert_deployment(&event);
         let _ = db.delete_staging_artifact(&event.artifact_id);
@@ -868,6 +889,44 @@ pub async fn post_deployment_event(
     let mut deps = state.deployments.write().unwrap();
     deps.push(event);
     "OK"
+}
+
+/// Localiza um artefato de staging pelo id (banco primeiro, memória
+/// como fallback — mesmo padrão de `get_pending_cd`, Ticket #81).
+fn find_staging_artifact(state: &AppState, id: &uuid::Uuid) -> Option<StagingArtifact> {
+    if let Some(ref db) = state.db {
+        if let Ok(arts) = db.list_staging_artifacts() {
+            if let Some(art) = arts.into_iter().find(|a| &a.id == id) {
+                return Some(art);
+            }
+        }
+    }
+    state
+        .staging_artifacts
+        .read()
+        .unwrap()
+        .iter()
+        .find(|a| &a.id == id)
+        .cloned()
+}
+
+/// Releases registradas (banco primeiro, memória como fallback).
+fn load_app_releases(state: &AppState) -> Vec<AppRelease> {
+    if let Some(ref db) = state.db {
+        if let Ok(rels) = db.list_app_releases() {
+            return rels;
+        }
+    }
+    state.app_releases.read().unwrap().clone()
+}
+
+/// Release vigente de um app num canal: a última registrada.
+fn latest_release(releases: &[AppRelease], app: &str, channel: &str) -> Option<AppRelease> {
+    releases
+        .iter()
+        .rev()
+        .find(|r| r.app == app && r.channel == channel)
+        .cloned()
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -880,27 +939,29 @@ pub struct UpdateQuery {
     path = "/api/v1/apps/{slug}/update",
     params(
         ("slug" = String, Path, description = "Slug do aplicativo"),
+        ("channel" = Option<String>, Query, description = "Canal de distribuição (padrão: stable)"),
     ),
     responses(
-        (status = 200, description = "Informações de atualização para o app e canal solicitado", body = AppUpdateResponse)
+        (status = 200, description = "Informações de atualização para o app e canal solicitado, da release registrada mais recente", body = AppUpdateResponse),
+        (status = 404, description = "Nenhuma release registrada para este app neste canal")
     )
 )]
 pub async fn get_app_update(
+    State(state): State<Arc<AppState>>,
     axum::extract::Path(slug): axum::extract::Path<String>,
     axum::extract::Query(query): axum::extract::Query<UpdateQuery>,
-) -> Json<AppUpdateResponse> {
+) -> Result<Json<AppUpdateResponse>, StatusCode> {
     let channel = query.channel.unwrap_or_else(|| "stable".to_string());
-    Json(AppUpdateResponse {
-        app: slug.clone(),
-        channel: channel.clone(),
-        latest_version: "1.4.0".to_string(),
-        download_url: format!(
-            "https://banca.2lp.in/downloads/{}/{}-latest-x86_64-linux.tar.gz",
-            slug, slug
-        ),
-        sha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855".to_string(),
-        published_at: "2026-11-08T11:50:00Z".to_string(),
-    })
+    let releases = load_app_releases(&state);
+    let release = latest_release(&releases, &slug, &channel).ok_or(StatusCode::NOT_FOUND)?;
+    Ok(Json(AppUpdateResponse {
+        app: release.app,
+        channel: release.channel,
+        latest_version: release.version,
+        download_url: release.download_url,
+        sha256: release.sha256,
+        published_at: release.published_at,
+    }))
 }
 
 #[utoipa::path(
@@ -930,30 +991,43 @@ pub async fn get_catalog(State(state): State<Arc<AppState>>) -> Json<CatalogResp
             .cloned()
             .collect()
     };
-    Json(CatalogResponse {
-        apps: vec![
+    // Ticket #86: apps derivados das releases registradas (mesma
+    // fonte de `get_app_update`).
+    let releases = load_app_releases(&state);
+    let apps = catalog_apps_from_releases(&releases, &repos);
+    Json(CatalogResponse { apps, repos })
+}
+
+/// Deriva os `apps` do catálogo das releases registradas: uma
+/// entrada por app, com a release mais recente dele; nome e
+/// descrição vêm do `RepoEntry` catalogado correspondente, quando
+/// existe. Função pura, sem I/O (GOST-27).
+pub fn catalog_apps_from_releases(releases: &[AppRelease], repos: &[RepoEntry]) -> Vec<CatalogApp> {
+    let mut latest_by_app: std::collections::HashMap<String, AppRelease> =
+        std::collections::HashMap::new();
+    for rel in releases {
+        latest_by_app.insert(rel.app.clone(), rel.clone());
+    }
+    let mut apps: Vec<CatalogApp> = latest_by_app
+        .into_values()
+        .map(|rel| {
+            let repo = repos
+                .iter()
+                .find(|r| r.name == rel.app || r.slug.rsplit('/').next() == Some(rel.app.as_str()));
             CatalogApp {
-                slug: "lauda".to_string(),
-                name: "Lauda".to_string(),
-                description: "Editor e formatador tipográfico".to_string(),
-                latest_version: "1.4.0".to_string(),
-                channel: "stable".to_string(),
-                download_url:
-                    "https://banca.2lp.in/downloads/lauda/lauda-latest-x86_64-linux.tar.gz"
-                        .to_string(),
-            },
-            CatalogApp {
-                slug: "cccp".to_string(),
-                name: "CCCP".to_string(),
-                description: "Maestro central do ecossistema Gosplan".to_string(),
-                latest_version: "3.2.0".to_string(),
-                channel: "stable".to_string(),
-                download_url: "https://banca.2lp.in/downloads/cccp/cccp-latest-x86_64-linux.tar.gz"
-                    .to_string(),
-            },
-        ],
-        repos,
-    })
+                slug: rel.app.clone(),
+                name: repo
+                    .map(|r| r.name.clone())
+                    .unwrap_or_else(|| rel.app.clone()),
+                description: repo.map(|r| r.description.clone()).unwrap_or_default(),
+                latest_version: rel.version,
+                channel: rel.channel,
+                download_url: rel.download_url,
+            }
+        })
+        .collect();
+    apps.sort_by(|a, b| a.slug.cmp(&b.slug));
+    apps
 }
 
 #[utoipa::path(
