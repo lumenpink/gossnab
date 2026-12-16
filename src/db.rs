@@ -290,6 +290,22 @@ impl Database {
         Ok(affected > 0)
     }
 
+    /// Existe dispatch com (app, kind, version) exatos? É a consulta
+    /// de idempotência do publish da dev (gossnab#94): um despacho
+    /// por (repo, SHA), nem um a mais.
+    pub fn dispatch_exists(&self, app: &str, kind: &str, version: &str) -> bool {
+        let Ok(conn) = self.conn.lock() else {
+            return false;
+        };
+        conn.query_row(
+            "SELECT COUNT(*) FROM dispatches WHERE app = ?1 AND kind = ?2 AND version = ?3",
+            params![app, kind, version],
+            |row| row.get::<_, i64>(0),
+        )
+        .map(|count| count > 0)
+        .unwrap_or(false)
+    }
+
     pub fn insert_dispatch(&self, record: &crate::models::DispatchRecord) -> Result<(), String> {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
         let kind = if record.kind.trim().is_empty() {

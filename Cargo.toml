@@ -16,6 +16,7 @@ utoipa-swagger-ui = { version = "7.1", features = ["axum"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 chrono = { version = "0.4", features = ["serde"] }
+sha2 = "0.11"
 uuid = { version = "1.8", features = ["v4", "serde"] }
 clap = { version = "4.5", features = ["derive", "env"] }
 ureq = { version = "3.4", features = ["json", "platform-verifier"] }
