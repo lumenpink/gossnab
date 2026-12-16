@@ -132,6 +132,231 @@ pub fn sanitize_log_output(raw: &str) -> String {
     out_lines.join("\n")
 }
 
+/// Teto padrão do log por dispatch: 64 KiB (Ticket #87).
+pub const DEFAULT_DISPATCH_LOG_MAX_BYTES: usize = 65536;
+
+/// Teto de log por dispatch, configurável por `GOSSNAB_DISPATCH_LOG_MAX_BYTES`.
+/// Valor inválido ou zero volta ao padrão — nunca corte silencioso nem teto zero.
+pub fn dispatch_log_max_bytes() -> usize {
+    std::env::var("GOSSNAB_DISPATCH_LOG_MAX_BYTES")
+        .ok()
+        .and_then(|v| v.trim().parse::<usize>().ok())
+        .filter(|&n| n > 0)
+        .unwrap_or(DEFAULT_DISPATCH_LOG_MAX_BYTES)
+}
+
+const STDERR_SEPARATOR: &str = "\n--- stderr ---\n";
+
+/// Acumulador do log de um dispatch (Ticket #87): guarda os últimos `cap`
+/// bytes do fluxo combinado e contabiliza tudo o que foi descartado, para o
+/// marcador de truncamento nunca ser silencioso.
+#[derive(Debug, Clone)]
+pub struct DispatchLogCapture {
+    stdout: String,
+    stderr: String,
+    dropped_bytes: usize,
+    cap: usize,
+}
+
+impl DispatchLogCapture {
+    pub fn new(cap: usize) -> Self {
+        Self {
+            stdout: String::new(),
+            stderr: String::new(),
+            dropped_bytes: 0,
+            cap: cap.max(1),
+        }
+    }
+
+    pub fn push_stdout(&mut self, chunk: &str) {
+        self.stdout.push_str(chunk);
+        self.enforce_cap();
+    }
+
+    pub fn push_stderr(&mut self, chunk: &str) {
+        self.stderr.push_str(chunk);
+        self.enforce_cap();
+    }
+
+    pub fn dropped_bytes(&self) -> usize {
+        self.dropped_bytes
+    }
+
+    pub fn stdout_text(&self) -> &str {
+        &self.stdout
+    }
+
+    pub fn stderr_text(&self) -> &str {
+        &self.stderr
+    }
+
+    fn combined_len(&self) -> usize {
+        let sep = if !self.stdout.is_empty() && !self.stderr.is_empty() {
+            STDERR_SEPARATOR.len()
+        } else {
+            0
+        };
+        self.stdout.len() + sep + self.stderr.len()
+    }
+
+    /// Descarta do início do fluxo mais antigo (stdout primeiro) até caber no
+    /// teto, sempre em fronteira de caractere UTF-8.
+    fn enforce_cap(&mut self) {
+        let mut excess = self.combined_len().saturating_sub(self.cap);
+        while excess > 0 {
+            let target = if !self.stdout.is_empty() {
+                &mut self.stdout
+            } else if !self.stderr.is_empty() {
+                &mut self.stderr
+            } else {
+                break;
+            };
+            let drop = excess.min(target.len());
+            let mut cut = drop;
+            while cut < target.len() && !target.is_char_boundary(cut) {
+                cut += 1;
+            }
+            target.drain(..cut);
+            self.dropped_bytes += cut;
+            excess = excess.saturating_sub(cut);
+        }
+    }
+
+    fn combined(&self) -> String {
+        if self.stderr.trim().is_empty() {
+            self.stdout.clone()
+        } else if self.stdout.trim().is_empty() {
+            self.stderr.clone()
+        } else {
+            format!("{}{}{}", self.stdout, STDERR_SEPARATOR, self.stderr)
+        }
+    }
+
+    /// Log persistido: marcador de truncamento (metadado, fora do teto)
+    /// seguido do corpo combinado.
+    pub fn render(&self) -> String {
+        let body = self.combined();
+        if self.dropped_bytes > 0 {
+            format!(
+                "[log truncado: {} bytes descartados]\n{}",
+                self.dropped_bytes, body
+            )
+        } else {
+            body
+        }
+    }
+}
+
+/// Resultado da captura em fluxo de um processo filho (Ticket #87).
+#[derive(Debug, Clone)]
+pub struct ProcessCapture {
+    pub success: bool,
+    pub code: Option<i32>,
+    pub log: String,
+    pub stdout: String,
+    pub stderr: String,
+    pub dropped_bytes: usize,
+}
+
+/// Executa `cmd` lendo stdout/stderr em fluxo: cada trecho é sanitizado com
+/// `sanitize_log_output` e gravado em `dispatches.log_output` (flush com
+/// coalescência de 100 ms), de modo que `GET /api/v1/dispatches/{id}` de um
+/// dispatch `running` devolve o log parcial. O teto `cap` é aplicado com
+/// truncamento sinalizado via [`DispatchLogCapture`].
+pub async fn capture_process_output(
+    db: &Option<Arc<crate::db::Database>>,
+    dispatch_id: &str,
+    mut cmd: tokio::process::Command,
+    cap: usize,
+) -> std::io::Result<ProcessCapture> {
+    use tokio::io::AsyncReadExt;
+
+    cmd.stdout(std::process::Stdio::piped());
+    cmd.stderr(std::process::Stdio::piped());
+    let mut child = cmd.spawn()?;
+
+    let mut out_pipe = child.stdout.take();
+    let mut err_pipe = child.stderr.take();
+    let (tx, mut rx) = tokio::sync::mpsc::channel::<(bool, Vec<u8>)>(32);
+
+    let tx_out = tx.clone();
+    let tx_err = tx.clone();
+    let out_task = tokio::spawn(async move {
+        let tx = tx_out;
+        let mut buf = [0u8; 8192];
+        if let Some(ref mut pipe) = out_pipe {
+            loop {
+                match pipe.read(&mut buf).await {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => {
+                        if tx.send((false, buf[..n].to_vec())).await.is_err() {
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    });
+    let err_task = tokio::spawn(async move {
+        let mut buf = [0u8; 8192];
+        if let Some(ref mut pipe) = err_pipe {
+            loop {
+                match pipe.read(&mut buf).await {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => {
+                        if tx_err.send((true, buf[..n].to_vec())).await.is_err() {
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    });
+    drop(tx);
+
+    let mut capture = DispatchLogCapture::new(cap);
+    // Primeiro trecho grava na hora; os demais coalescem em janelas de 100 ms.
+    let mut last_flush = std::time::Instant::now() - std::time::Duration::from_millis(100);
+    while let Some((is_stderr, chunk)) = rx.recv().await {
+        let text = String::from_utf8_lossy(&chunk);
+        // sanitize_log_output descarta a quebra de linha final do trecho;
+        // ela é restaurada para o próximo trecho não colar nesta linha.
+        let clean = if text.ends_with('\n') {
+            format!("{}\n", sanitize_log_output(&text))
+        } else {
+            sanitize_log_output(&text)
+        };
+        if is_stderr {
+            capture.push_stderr(&clean);
+        } else {
+            capture.push_stdout(&clean);
+        }
+        if last_flush.elapsed() >= std::time::Duration::from_millis(100) {
+            if let Some(ref db) = db {
+                let _ = db.update_dispatch_log(dispatch_id, &capture.render());
+            }
+            last_flush = std::time::Instant::now();
+        }
+    }
+    let _ = out_task.await;
+    let _ = err_task.await;
+
+    // Flush final: o registro guarda exatamente o log devolvido.
+    if let Some(ref db) = db {
+        let _ = db.update_dispatch_log(dispatch_id, &capture.render());
+    }
+
+    let status = child.wait().await?;
+    Ok(ProcessCapture {
+        success: status.success(),
+        code: status.code(),
+        log: capture.render(),
+        stdout: capture.stdout_text().to_string(),
+        stderr: capture.stderr_text().to_string(),
+        dropped_bytes: capture.dropped_bytes(),
+    })
+}
+
 pub async fn get_dashboard_ui() -> Html<&'static str> {
     Html(include_str!("ui/dashboard.html"))
 }
@@ -1171,21 +1396,14 @@ pub fn enqueue_and_spawn_kn(
         let mut cmd = tokio::process::Command::new("kn");
         cmd.args(&kn_args);
 
-        match cmd.output().await {
+        // Captura em fluxo com flush parcial e teto (Ticket #87): o log vai
+        // sendo gravado durante a execução, não só ao fim do processo.
+        match capture_process_output(&db_task, &id_task, cmd, dispatch_log_max_bytes()).await {
             Ok(out) => {
                 let duration_ms = started.elapsed().as_millis() as i64;
-                let stdout = String::from_utf8_lossy(&out.stdout);
-                let stderr = String::from_utf8_lossy(&out.stderr);
-                let combined = if stderr.trim().is_empty() {
-                    stdout.to_string()
-                } else if stdout.trim().is_empty() {
-                    stderr.to_string()
-                } else {
-                    format!("{}\n--- stderr ---\n{}", stdout, stderr)
-                };
-                let clean_log = sanitize_log_output(&combined);
+                let clean_log = out.log.clone();
 
-                if out.status.success() {
+                if out.success {
                     if let Some(ref db) = db_task {
                         let _ = db.update_dispatch_result(
                             &id_task,
@@ -1210,17 +1428,14 @@ pub fn enqueue_and_spawn_kn(
                     );
                     crate::notifications::notify_async(notifier_task.clone(), event).await;
                 } else {
-                    let err_raw = if stderr.trim().is_empty() {
-                        if stdout.trim().is_empty() {
-                            format!(
-                                "Comando encerrou com código de falha: {:?}",
-                                out.status.code()
-                            )
+                    let err_raw = if out.stderr.trim().is_empty() {
+                        if out.stdout.trim().is_empty() {
+                            format!("Comando encerrou com código de falha: {:?}", out.code)
                         } else {
-                            stdout.to_string()
+                            out.stdout.clone()
                         }
                     } else {
-                        stderr.to_string()
+                        out.stderr.clone()
                     };
                     let clean_err = sanitize_log_output(&err_raw);
                     if let Some(ref db) = db_task {
