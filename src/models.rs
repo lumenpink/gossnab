@@ -343,6 +343,9 @@ pub struct CatalogResponse {
 
 #[derive(Default)]
 pub struct AppState {
+    /// Autenticação de entrada segmentada (Ticket #83); `Default` é
+    /// desarmada, o daemon arma via `AuthConfig::from_env`.
+    pub auth: crate::auth::AuthConfig,
     pub db: Option<std::sync::Arc<crate::db::Database>>,
     /// Notificador de despacho (Ticket #85): desligado por padrão;
     /// o daemon o monta a partir do ambiente.

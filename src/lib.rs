@@ -1,4 +1,5 @@
 pub mod ai;
+pub mod auth;
 pub mod catalog;
 pub mod ci_reconcile;
 pub mod cli;
@@ -1507,8 +1508,26 @@ pub fn enqueue_and_spawn_kn(
 )]
 pub async fn post_forgejo_webhook(
     State(state): State<Arc<AppState>>,
-    Json(payload): Json<serde_json::Value>,
+    headers: axum::http::HeaderMap,
+    body: axum::body::Bytes,
 ) -> StatusCode {
+    // Autenticação do segmento webhook-forgejo (Ticket #83): com a
+    // autenticação armada, o segredo compartilhado é obrigatório e a
+    // assinatura HMAC do corpo é verificada em tempo constante;
+    // sem segredo configurado, fail-closed (503); assinatura inválida,
+    // 401 sem fallback anônimo.
+    if state.auth.armed {
+        let Some(secret) = state.auth.forgejo_webhook_secret.as_deref() else {
+            return StatusCode::SERVICE_UNAVAILABLE;
+        };
+        if !crate::auth::verify_forgejo_signature(secret, &body, &headers) {
+            return StatusCode::UNAUTHORIZED;
+        }
+    }
+    let payload: serde_json::Value = match serde_json::from_slice(&body) {
+        Ok(payload) => payload,
+        Err(_) => return StatusCode::BAD_REQUEST,
+    };
     let repo_name = payload["repository"]["full_name"]
         .as_str()
         .or_else(|| payload["package"]["name"].as_str())
@@ -1879,9 +1898,15 @@ pub async fn post_github_webhook(
     )
 )]
 pub async fn post_sourcehut_webhook(
-    State(_state): State<Arc<AppState>>,
+    State(state): State<Arc<AppState>>,
     Json(_payload): Json<serde_json::Value>,
 ) -> StatusCode {
+    // Segmento webhook-sourcehut (Ticket #83): não há esquema de
+    // segredo implementado para esta origem; com a autenticação
+    // armada o endpoint falha fechado (503) em vez de aceitar às cegas.
+    if state.auth.armed {
+        return StatusCode::SERVICE_UNAVAILABLE;
+    }
     StatusCode::ACCEPTED
 }
 
@@ -1957,5 +1982,11 @@ pub fn app_router_with_state(state: Arc<AppState>) -> Router {
                 }
             }),
         )
+        // Autenticação de entrada segmentada (Ticket #83): a camada
+        // envolve todas as rotas acima, inclusive o Swagger UI.
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            crate::auth::auth_middleware,
+        ))
         .with_state(state)
 }
