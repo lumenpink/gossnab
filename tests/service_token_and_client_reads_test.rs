@@ -320,6 +320,115 @@ fn cli_do_cliente_aceita_dispatches_queue_e_ci() {
     assert!(gossnab::cli::Cli::try_parse_from(["gossnab", "ci"]).is_ok());
 }
 
+// ---------- Fronteiras da fase 7 (mutantes escritos à mão) ----------
+
+#[test]
+fn fronteira_compose_env_so_com_separador() {
+    let e1 = gossnab::service_tokens::entry_for("blau", "goss_svc_a", &[Scope::Read]);
+    assert_eq!(
+        gossnab::service_tokens::compose_env(Some(";"), &e1),
+        e1,
+        "env vazia/só separador não pode gerar entrada vazia"
+    );
+    assert_eq!(gossnab::service_tokens::compose_env(Some(""), &e1), e1);
+}
+
+#[test]
+fn fronteira_revogar_nao_confunde_prefixo_de_nome() {
+    let e1 = gossnab::service_tokens::entry_for("blau", "goss_svc_a", &[Scope::Read]);
+    let e2 = gossnab::service_tokens::entry_for("blau2", "goss_svc_b", &[Scope::Read]);
+    let env = gossnab::service_tokens::compose_env(Some(&e1), &e2);
+    let nova = gossnab::service_tokens::remove_entry(&env, "blau").unwrap();
+    let parsed = AuthConfig::parse_service_tokens(&nova).unwrap();
+    assert_eq!(parsed.len(), 1);
+    assert_eq!(parsed[0].name, "blau2", "revogar 'blau' não toca 'blau2'");
+}
+
+#[test]
+fn fronteira_entry_for_preserva_ordem_dos_escopos() {
+    let entry =
+        gossnab::service_tokens::entry_for("adm", "goss_svc_x", &[Scope::Write, Scope::Admin]);
+    assert!(entry.ends_with(":write,admin"), "entrada: {}", entry);
+    let parsed = AuthConfig::parse_service_tokens(&entry).unwrap();
+    assert_eq!(parsed[0].scopes, vec![Scope::Write, Scope::Admin]);
+}
+
+#[test]
+fn fronteira_geracao_nao_repete_valor() {
+    let a = gossnab::service_tokens::generate_service_token().unwrap();
+    let b = gossnab::service_tokens::generate_service_token().unwrap();
+    assert_ne!(a, b, "duas gerações não podem produzir o mesmo token");
+}
+
+#[test]
+fn fronteira_nome_invalido_e_rejeitado() {
+    assert!(gossnab::service_tokens::validate_name("blau").is_ok());
+    assert!(gossnab::service_tokens::validate_name("").is_err());
+    assert!(gossnab::service_tokens::validate_name("a:b").is_err());
+    assert!(gossnab::service_tokens::validate_name("a;b").is_err());
+    assert!(gossnab::service_tokens::validate_name("a b").is_err());
+}
+
+#[test]
+fn fronteira_formatadores_casos_vazios() {
+    assert_eq!(
+        gossnab::server_reads::format_dispatch_list(&[]),
+        "Nenhum dispatch encontrado."
+    );
+    let mut sem_log = dispatch("disp-2", "success");
+    sem_log.log_output = None;
+    let detalhe = gossnab::server_reads::format_dispatch_detail(&sem_log);
+    assert!(detalhe.contains("(sem log)"), "detalhe: {}", detalhe);
+
+    let mut com_erro = dispatch("disp-3", "failed");
+    com_erro.error_message = Some("kn saiu com erro".to_string());
+    let detalhe = gossnab::server_reads::format_dispatch_detail(&com_erro);
+    assert!(
+        detalhe.contains("erro: kn saiu com erro"),
+        "detalhe: {}",
+        detalhe
+    );
+
+    assert_eq!(
+        gossnab::auth::audit_line(Some("kombinat"), "POST", "/api/v1/events/deployment"),
+        "[AUDITORIA] token=kombinat POST /api/v1/events/deployment"
+    );
+}
+
+#[test]
+fn fronteira_cliente_erro_404_tambem_e_nomeado() {
+    let (base, _handle) = fake_server(404, "{}");
+    let err = gossnab::server_reads::get_json(&base, "/api/v1/dispatches/x", None)
+        .expect_err("404 deve virar erro nomeado");
+    assert!(err.contains("404"), "erro: {}", err);
+}
+
+#[test]
+fn fronteira_parse_limit_e_scope_padrao() {
+    let cli = gossnab::cli::Cli::try_parse_from(["gossnab", "dispatches", "--limit", "5"]).unwrap();
+    match cli.command {
+        Some(gossnab::cli::Commands::Dispatches(args)) => {
+            assert_eq!(args.limit, Some(5));
+        }
+        other => panic!("comando inesperado: {:?}", other),
+    }
+
+    let cli = gossnab::server_cli::DaemonCli::try_parse_from([
+        "gossnabd",
+        "create-service-token",
+        "--name",
+        "blau",
+    ])
+    .unwrap();
+    match cli.command {
+        Some(gossnab::server_cli::DaemonCommands::CreateServiceToken { name, scopes }) => {
+            assert_eq!(name, "blau");
+            assert_eq!(scopes, vec!["read".to_string()], "padrão é read");
+        }
+        other => panic!("comando inesperado: {:?}", other),
+    }
+}
+
 #[test]
 fn cli_do_daemon_aceita_gestao_de_tokens() {
     assert!(gossnab::server_cli::DaemonCli::try_parse_from([
