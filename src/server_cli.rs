@@ -106,8 +106,7 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
             // mesma idempotência do webhook; polling só reconcilia.
             let gh_state = std::sync::Arc::clone(&state);
             tokio::spawn(async move {
-                let mut interval =
-                    tokio::time::interval(tokio::time::Duration::from_secs(600));
+                let mut interval = tokio::time::interval(tokio::time::Duration::from_secs(600));
                 interval.tick().await;
                 loop {
                     interval.tick().await;

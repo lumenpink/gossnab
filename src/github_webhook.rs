@@ -79,7 +79,11 @@ pub fn verify_github_signature(secret: &str, body: &[u8], header: Option<&str>) 
     // Compara em tempo constante sobre os bytes decodificados.
     let provided: Option<Vec<u8>> = (0..hex_part.len())
         .step_by(2)
-        .map(|i| hex_part.get(i..i + 2).and_then(|pair| u8::from_str_radix(pair, 16).ok()))
+        .map(|i| {
+            hex_part
+                .get(i..i + 2)
+                .and_then(|pair| u8::from_str_radix(pair, 16).ok())
+        })
         .collect();
     match provided {
         Some(bytes) => constant_time_eq(&bytes, &expected),
@@ -316,13 +320,18 @@ pub fn fetch_check_suites(owner: &str, repo: &str) -> Result<Vec<CheckSuiteFacts
             req = req.header("Authorization", format!("Bearer {}", token));
         }
     }
-    let mut resp = req
-        .call()
-        .map_err(|e| format!("Falha ao consultar check-suites de {}/{}: {}", owner, repo, e))?;
-    let body: serde_json::Value = resp
-        .body_mut()
-        .read_json()
-        .map_err(|e| format!("Falha ao interpretar check-suites de {}/{}: {}", owner, repo, e))?;
+    let mut resp = req.call().map_err(|e| {
+        format!(
+            "Falha ao consultar check-suites de {}/{}: {}",
+            owner, repo, e
+        )
+    })?;
+    let body: serde_json::Value = resp.body_mut().read_json().map_err(|e| {
+        format!(
+            "Falha ao interpretar check-suites de {}/{}: {}",
+            owner, repo, e
+        )
+    })?;
     Ok(parse_check_suites_response(owner, repo, &body))
 }
 

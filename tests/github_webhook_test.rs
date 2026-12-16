@@ -222,10 +222,7 @@ async fn green_event_dispatches_exactly_once() {
 
     // Webhook duplicado: nenhum segundo despacho.
     let d2 = process_github_event(&state, &f);
-    assert_eq!(
-        d2,
-        PublishDecision::Ignore(IgnoreReason::AlreadyDispatched)
-    );
+    assert_eq!(d2, PublishDecision::Ignore(IgnoreReason::AlreadyDispatched));
     assert_eq!(publish_dev_dispatches(&db).len(), 1);
 }
 
@@ -336,8 +333,7 @@ async fn idempotency_is_exact_per_repo_kind_and_sha() {
 async fn handler_blank_secret_is_also_fail_closed() {
     let (state, _db, _dir) = state_with_catalog();
     let body = serde_json::to_vec(&green_payload()).unwrap();
-    let (status, _) =
-        handle_github_webhook(&state, Some("   "), Some("check_suite"), None, &body);
+    let (status, _) = handle_github_webhook(&state, Some("   "), Some("check_suite"), None, &body);
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
 }
 
@@ -366,8 +362,13 @@ async fn handler_fail_closed_and_signature_gate() {
     // Assinatura válida sobre JSON inválido: 400.
     let bad_body = b"isto nao e json";
     let sig = format!("sha256={}", hmac_sha256_hex(SECRET, bad_body));
-    let (status, _) =
-        handle_github_webhook(&state, Some(SECRET), Some("check_suite"), Some(&sig), bad_body);
+    let (status, _) = handle_github_webhook(
+        &state,
+        Some(SECRET),
+        Some("check_suite"),
+        Some(&sig),
+        bad_body,
+    );
     assert_eq!(status, StatusCode::BAD_REQUEST);
 
     // Evento de outro tipo, assinatura válida: 202 sem decisão/despacho.

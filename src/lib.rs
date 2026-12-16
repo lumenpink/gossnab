@@ -1491,9 +1491,7 @@ pub async fn post_github_webhook(
     body: axum::body::Bytes,
 ) -> StatusCode {
     let secret = std::env::var("GOSSNAB_GITHUB_WEBHOOK_SECRET").ok();
-    let event = headers
-        .get("x-github-event")
-        .and_then(|v| v.to_str().ok());
+    let event = headers.get("x-github-event").and_then(|v| v.to_str().ok());
     let signature = headers
         .get("x-hub-signature-256")
         .and_then(|v| v.to_str().ok());
