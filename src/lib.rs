@@ -968,14 +968,21 @@ pub async fn get_catalog(State(state): State<Arc<AppState>>) -> Json<CatalogResp
             .collect()
     };
     // Ticket #86: apps derivados das releases registradas (mesma
-    // fonte de `get_app_update`) — uma entrada por app, com a
-    // release mais recente dele; nome/descrição do RepoEntry
-    // catalogado correspondente, quando existe.
+    // fonte de `get_app_update`).
     let releases = load_app_releases(&state);
+    let apps = catalog_apps_from_releases(&releases, &repos);
+    Json(CatalogResponse { apps, repos })
+}
+
+/// Deriva os `apps` do catálogo das releases registradas: uma
+/// entrada por app, com a release mais recente dele; nome e
+/// descrição vêm do `RepoEntry` catalogado correspondente, quando
+/// existe. Função pura, sem I/O (GOST-27).
+pub fn catalog_apps_from_releases(releases: &[AppRelease], repos: &[RepoEntry]) -> Vec<CatalogApp> {
     let mut latest_by_app: std::collections::HashMap<String, AppRelease> =
         std::collections::HashMap::new();
     for rel in releases {
-        latest_by_app.insert(rel.app.clone(), rel);
+        latest_by_app.insert(rel.app.clone(), rel.clone());
     }
     let mut apps: Vec<CatalogApp> = latest_by_app
         .into_values()
@@ -996,7 +1003,7 @@ pub async fn get_catalog(State(state): State<Arc<AppState>>) -> Json<CatalogResp
         })
         .collect();
     apps.sort_by(|a, b| a.slug.cmp(&b.slug));
-    Json(CatalogResponse { apps, repos })
+    apps
 }
 
 #[utoipa::path(
