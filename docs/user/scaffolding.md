@@ -1,18 +1,24 @@
 # Provisionamento de Repositórios (`gossnab new`)
 
-O comando `gossnab new` (alias `gossnab init`) cria um novo repositório local já estruturado sob a norma **GOST v3** e o perfil **Lilya 2.3.0**, pronto para aprovação em `cccp check --strict` desde o primeiro commit. Ao final do provisionamento local, ele aciona `cccp gost setup` e `cccp hook --install --force`.
+O comando `gossnab new` (alias `gossnab init`) executa o **rito do Dia Zero** (gossnab#92): ele **não** cria o repositório na forja nem o ticket de inauguração — os dois são atos prévios de quem opera. A ordem é:
+
+1. Crie o repositório na forja e abra o ticket de inauguração (por padrão o **#1**) com a descrição do app.
+2. Rode `gossnab new <nome> --forge <host> --profile <perfil>`: o comando **verifica** na forja que o ticket de inauguração existe e está aberto (sem ticket, aborta sem criar arquivo algum), faz o `git init` local, executa `cccp start <ticket>` **antes de gravar o primeiro arquivo** e só então grava a anatomia mínima do perfil, com o `origin` apontando para o repositório da forja.
+3. Ao final, ele aciona `cccp gost setup`, `cccp hook --install --force` e registra o repositório no catálogo/webhook quando há servidor Gossnab configurado.
+
+Forja e perfil são parâmetros obrigatórios: passados por flag ou **perguntados no terminal** quando ausentes. Se a inauguração não for o ticket #1, informe `--genesis-ticket <n>`.
 
 ## Uso Básico
 
 ```bash
-# Criar projeto Rust padrão (perfil lilya 2.3.0, licença GPL-3.0)
-gossnab new meu-servico
+# Dia Zero completo: repo e ticket #1 já criados na forja
+gossnab new meu-servico --forge gambi.2lp.in --profile lilya
 
 # Criar projeto em diretório específico com linguagem e descrição customizadas
-gossnab new minha-lib -l python --license MIT -d ~/src/minha-lib --desc "Biblioteca utilitária"
+gossnab new minha-lib --forge gambi.2lp.in --profile lilya -l python --license MIT -d ~/src/minha-lib --desc "Biblioteca utilitária"
 
-# Criar sem executar assemble remoto ou instalação de hooks
-gossnab new meu-app --no-assemble --no-hooks
+# Inauguração em outro ticket, sem assemble nem hooks ao final
+gossnab new meu-app --forge gambi.2lp.in --profile kollontai --genesis-ticket 7 --no-assemble --no-hooks
 ```
 
 ## Opções Principais
@@ -28,10 +34,12 @@ gossnab new meu-app --no-assemble --no-hooks
 | `--profile-version` | `2.3.0` | Versão do perfil declarada em `.gost/profile.toml` |
 | `--site-type` | `app` | Arquétipo em `.gost/metadata.json` (`app`, `library`, `service`, `doc`) |
 | `--owner` | `lumen` | Proprietária na forja primária (`gambi.2lp.in`) para `.cccprc` |
+| `--forge` | *(obrigatório)* | Host da forja do Dia Zero (ex.: `gambi.2lp.in`); perguntado no terminal se ausente |
+| `--genesis-ticket` | `1` | Número do ticket de inauguração a verificar e iniciar |
 | `--no-assemble` | `false` | Não acionar `cccp gost assemble` após gerar a anatomia |
 | `--no-hooks` | `false` | Não acionar `cccp hook --install --force` após gerar a anatomia |
-| `--remote` | `false` | Executar Protocolo do Dia Zero remoto (criar repo na Gambi, configurar `origin` SSH, abrir Ticket #1, registrar no catálogo SSOT e cadastrar webhook) |
-| `--private` | `false` | Criar o repositório remoto como privado (usado em conjunto com `--remote`) |
+| `--remote` | `false` | **Legado, sem efeito de criação**: o rito do Dia Zero é o comportamento padrão |
+| `--private` | `false` | **Legado, sem efeito**: a visibilidade é definida na criação do repo na forja |
 
 ## Anatomia Gerada (GOST v3 + Lilya 2.3.0)
 

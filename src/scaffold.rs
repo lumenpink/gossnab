@@ -29,6 +29,12 @@ pub struct ScaffoldOptions {
     pub remote: bool,
     pub private: bool,
     pub server_url: Option<String>,
+    /// Forja do rito do Dia Zero (host, ex.: `gambi.2lp.in`) — parâmetro
+    /// obrigatório do `gn new` (gossnab#92).
+    pub forge_host: Option<String>,
+    /// Número do ticket de inauguração verificado antes de qualquer
+    /// ação (padrão 1; emenda 14747 do gossnab#92).
+    pub genesis_ticket: u64,
 }
 
 impl Default for ScaffoldOptions {
@@ -48,6 +54,8 @@ impl Default for ScaffoldOptions {
             remote: false,
             private: false,
             server_url: None,
+            forge_host: None,
+            genesis_ticket: 1,
         }
     }
 }
@@ -503,7 +511,10 @@ fn write_stack_files(root: &Path, opts: &ScaffoldOptions, desc: &str) -> Result<
     Ok(())
 }
 
-pub fn scaffold_repository(opts: &ScaffoldOptions) -> Result<PathBuf, String> {
+/// Cria o diretório de destino e roda `git init` — nenhum arquivo de
+/// anatomia é gravado aqui. É o passo local que precede o `cccp start`
+/// no rito do Dia Zero (gossnab#92).
+fn init_local_repo(opts: &ScaffoldOptions) -> Result<PathBuf, String> {
     let root = opts
         .target_dir
         .clone()
@@ -529,6 +540,11 @@ pub fn scaffold_repository(opts: &ScaffoldOptions) -> Result<PathBuf, String> {
         return Err("Falha ao inicializar repositório Git".to_string());
     }
 
+    Ok(root)
+}
+
+/// Grava a anatomia mínima do perfil sobre um repo já iniciado.
+fn write_anatomy(root: &Path, opts: &ScaffoldOptions) -> Result<(), String> {
     let desc = opts
         .desc
         .as_deref()
@@ -545,10 +561,15 @@ pub fn scaffold_repository(opts: &ScaffoldOptions) -> Result<PathBuf, String> {
         .filter(|v| !v.trim().is_empty())
         .unwrap_or(DEFAULT_PROFILE_VERSION);
 
-    write_gost_anatomy(&root, opts, desc, owner)?;
-    write_common_files(&root, opts, desc, prof_ver)?;
-    write_stack_files(&root, opts, desc)?;
+    write_gost_anatomy(root, opts, desc, owner)?;
+    write_common_files(root, opts, desc, prof_ver)?;
+    write_stack_files(root, opts, desc)?;
+    Ok(())
+}
 
+pub fn scaffold_repository(opts: &ScaffoldOptions) -> Result<PathBuf, String> {
+    let root = init_local_repo(opts)?;
+    write_anatomy(&root, opts)?;
     Ok(root)
 }
 
@@ -602,10 +623,164 @@ pub fn configure_git_origin(root: &Path, ssh_url: &str) -> Result<(), String> {
     }
 }
 
-/// Executa o Protocolo do Dia Zero remoto (criação na Gambi, origin SSH, Ticket #1, catálogo SSOT e webhook).
-pub fn provision_remote_day_zero(root: &Path, opts: &ScaffoldOptions) -> Result<(), String> {
-    use crate::forges::{ForgeClient, ForgeType, RepoForgeInfo};
+/// Dependências injetáveis do rito do Dia Zero (gossnab#92): a
+/// consulta do ticket de inauguração na forja e a invocação do
+/// `cccp start`. Em produção são a forja real e o processo `cccp`;
+/// nos testes, falsas que gravam a ordem das chamadas.
+pub struct DayZeroDeps<'a> {
+    pub check_ticket:
+        &'a dyn Fn(&crate::forges::RepoForgeInfo, u64) -> Result<crate::forges::ForgeIssue, String>,
+    pub run_start: &'a dyn Fn(&Path, u64, &crate::forges::RepoForgeInfo) -> Result<(), String>,
+}
 
+/// Executa o rito do Dia Zero do `gn new` (spec-92): parâmetros
+/// obrigatórios e perfil válido, **verificação prévia** do ticket de
+/// inauguração na forja, init local sem arquivos, `cccp start` e só
+/// então a anatomia, com o `origin` apontando para o repo que já
+/// existe na forja. O `gn new` não cria repo nem ticket — verifica os
+/// que a operadora criou; qualquer falha antes da anatomia aborta sem
+/// criar nada (e a falha do start remove o diretório recém-iniciado).
+pub fn run_day_zero(opts: &ScaffoldOptions, deps: &DayZeroDeps) -> Result<PathBuf, String> {
+    use crate::forges::{build_ssh_remote_url, parse_remote_url};
+
+    // 1. Parâmetros obrigatórios (emenda 14747): forja e norma/perfil.
+    let forge_host = opts
+        .forge_host
+        .as_deref()
+        .map(str::trim)
+        .filter(|h| !h.is_empty())
+        .ok_or_else(|| {
+            "ERR_DAYZERO_FORGE_REQUIRED: a forja é parâmetro obrigatório do Dia Zero \
+             (ex.: --forge gambi.2lp.in) — sem ela não há onde verificar o ticket de inauguração."
+                .to_string()
+        })?;
+    let profile_input = opts
+        .profile_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .ok_or_else(|| {
+            "ERR_DAYZERO_PROFILE_REQUIRED: a norma/perfil é parâmetro obrigatório do Dia Zero \
+             (ex.: --profile lilya) — a anatomia nasce sob um perfil declarado."
+                .to_string()
+        })?;
+
+    // 2. Perfil válido: a resolução precisa render uma URL http(s).
+    let profile_url = resolve_profile_url(profile_input);
+    if !profile_url.starts_with("https://") && !profile_url.starts_with("http://") {
+        return Err(format!(
+            "ERR_DAYZERO_PROFILE_INVALID: o perfil '{}' não resolve para uma URL http(s) (resolvido: '{}') — use um apelido conhecido (lilya, kollontai) ou a URL base do perfil.",
+            profile_input, profile_url
+        ));
+    }
+
+    let owner = opts
+        .owner
+        .as_deref()
+        .filter(|o| !o.trim().is_empty())
+        .unwrap_or(DEFAULT_OWNER);
+    let info = parse_remote_url(&format!("https://{}/{}/{}", forge_host, owner, opts.name))
+        .ok_or_else(|| {
+            format!(
+                "ERR_DAYZERO_FORGE_REQUIRED: não foi possível montar as coordenadas do repo em '{}' para {}/{}",
+                forge_host, owner, opts.name
+            )
+        })?;
+
+    // 3. Verificação prévia do ticket de inauguração — antes de
+    // qualquer ação local, inclusive da criação do diretório.
+    let ticket = opts.genesis_ticket;
+    let issue = (deps.check_ticket)(&info, ticket).map_err(|e| {
+        format!(
+            "ERR_DAYZERO_TICKET_NOT_FOUND: o ticket de inauguração #{} não foi confirmado em {} ({}) — crie o repo e abra o ticket de inauguração na forja antes de rodar o gn new. Detalhe: {}",
+            ticket, forge_host, info.repo_url(), e
+        )
+    })?;
+    if issue.state != "open" {
+        return Err(format!(
+            "ERR_DAYZERO_TICKET_CLOSED: o ticket de inauguração #{} existe em {}, mas está '{}' — o Dia Zero exige o ticket aberto.",
+            ticket, forge_host, issue.state
+        ));
+    }
+    println!(
+        "  ✓ Ticket de inauguração #{} confirmado aberto em {}: {}",
+        ticket, forge_host, issue.title
+    );
+
+    // 4. Init local, sem gravar arquivo algum.
+    let root = init_local_repo(opts)?;
+
+    // 5. cccp start (contrato do cccp#209) — antes do primeiro arquivo.
+    if let Err(e) = (deps.run_start)(&root, ticket, &info) {
+        // Sem estado parcial silencioso: o diretório recém-iniciado
+        // (que contém só o .git) é removido.
+        let _ = fs::remove_dir_all(&root);
+        return Err(format!(
+            "ERR_DAYZERO_START_FAILED: o 'cccp start {}' falhou e o diretório '{}' foi removido, sem anatomia gravada. Detalhe: {}",
+            ticket,
+            root.display(),
+            e
+        ));
+    }
+    println!(
+        "  ✓ cccp start {} executado — branch do ticket ativa antes do primeiro arquivo",
+        ticket
+    );
+
+    // 6. Anatomia, sobre a branch que o start abriu.
+    write_anatomy(&root, opts)?;
+    println!(
+        "  ✓ Anatomia mínima gravada conforme o perfil {}",
+        profile_url
+    );
+
+    // 7. Origin: o repo já existe na forja.
+    let ssh_url = build_ssh_remote_url(forge_host, owner, &opts.name);
+    configure_git_origin(&root, &ssh_url)?;
+    println!("  ✓ Remote 'origin' configurado: {}", ssh_url);
+
+    Ok(root)
+}
+
+/// Executor de produção do `cccp start` (contrato do cccp#209):
+/// falha do start é fatal para o rito, diferente dos pós-passos que
+/// só avisam.
+fn run_cccp_start(
+    root: &Path,
+    ticket: u64,
+    info: &crate::forges::RepoForgeInfo,
+) -> Result<(), String> {
+    let repo_coord = format!("{}/{}", info.owner, info.repo);
+    let ticket_str = ticket.to_string();
+    let out = Command::new("cccp")
+        .arg("-C")
+        .arg(root)
+        .args([
+            "start",
+            &ticket_str,
+            "--forge",
+            &info.host,
+            "--repo",
+            &repo_coord,
+        ])
+        .output()
+        .map_err(|e| format!("falha ao executar 'cccp start': {}", e))?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        Err(format!(
+            "cccp start saiu com {}: {}",
+            out.status,
+            String::from_utf8_lossy(&out.stderr).trim()
+        ))
+    }
+}
+
+/// Pós-passo remoto do Dia Zero: registra o repo no catálogo SSOT do
+/// Gossnab e registra o webhook, quando há servidor configurado.
+/// (A criação do repo e do ticket NÃO mora mais aqui: é ato prévio da
+/// operadora, verificado pelo `run_day_zero`.)
+pub fn finish_remote_day_zero(root: &Path, opts: &ScaffoldOptions) -> Result<(), String> {
     let owner = opts
         .owner
         .as_deref()
@@ -616,40 +791,12 @@ pub fn provision_remote_day_zero(root: &Path, opts: &ScaffoldOptions) -> Result<
         .as_deref()
         .filter(|s| !s.trim().is_empty())
         .unwrap_or("Componente do ecossistema Lumen Pink em conformidade com a norma GOST.");
-
-    let client = ForgeClient::new();
-    let ssh_url = client.create_repository(
-        DEFAULT_FORGE_DOMAIN,
-        ForgeType::Forgejo,
-        owner,
-        &opts.name,
-        desc,
-        opts.private,
-    )?;
-    println!(
-        "  ✓ Repositório remoto criado em {}: {}",
-        DEFAULT_FORGE_DOMAIN, ssh_url
-    );
-
-    configure_git_origin(root, &ssh_url)?;
-    println!("  ✓ Remote 'origin' configurado: {}", ssh_url);
-
-    let forge_info = RepoForgeInfo::new(
-        ForgeType::Forgejo,
-        DEFAULT_FORGE_DOMAIN.to_string(),
-        owner.to_string(),
-        opts.name.clone(),
-    );
-    let genesis_issue = client.create_issue(
-        &forge_info,
-        "chore(init): constituir anatomia inicial e genese do repositorio",
-        "Ticket de genese (Protocolo do Dia Zero - GOSPLAN) criado automaticamente pelo `gossnab new --remote`.",
-        &[],
-    )?;
-    println!(
-        "  ✓ Ticket #{} de gênese criado: {}",
-        genesis_issue.number, genesis_issue.html_url
-    );
+    let forge_host = opts
+        .forge_host
+        .as_deref()
+        .filter(|h| !h.trim().is_empty())
+        .unwrap_or(DEFAULT_FORGE_DOMAIN);
+    let ssh_url = crate::forges::build_ssh_remote_url(forge_host, owner, &opts.name);
 
     if let Ok(server_url) = crate::config::resolve_server_url(opts.server_url.as_deref()) {
         let entry = crate::models::RepoEntry {
@@ -698,12 +845,25 @@ pub fn provision_remote_day_zero(root: &Path, opts: &ScaffoldOptions) -> Result<
 
 pub fn cmd_new(opts: &ScaffoldOptions) -> Result<(), String> {
     println!(
-        "★ [GOSSNAB INIT] Provisionando novo repositório '{}' ({license}, {lang})...",
+        "★ [GOSSNAB NEW] Dia Zero de '{}' ({license}, {lang})...",
         opts.name,
         license = opts.license,
         lang = opts.lang
     );
-    let path = scaffold_repository(opts)?;
+    if opts.remote || opts.private {
+        println!(
+            "  ! Aviso: --remote/--private são legado — o rito do Dia Zero é o comportamento padrão do gn new e NÃO cria repo nem ticket na forja (verifica os que já existem)."
+        );
+    }
+
+    let client = crate::forges::ForgeClient::new();
+    let deps = DayZeroDeps {
+        check_ticket: &|info: &crate::forges::RepoForgeInfo, number: u64| {
+            client.fetch_single_issue(info, number)
+        },
+        run_start: &run_cccp_start,
+    };
+    let path = run_day_zero(opts, &deps)?;
 
     if opts.run_assemble {
         run_cccp_step(&path, &["gost", "setup"], "cccp gost setup");
@@ -715,9 +875,7 @@ pub fn cmd_new(opts: &ScaffoldOptions) -> Result<(), String> {
             "cccp hook --install",
         );
     }
-    if opts.remote {
-        provision_remote_day_zero(&path, opts)?;
-    }
+    finish_remote_day_zero(&path, opts)?;
 
     println!(
         "✓ Repositório provisionado com sucesso em: {}",
