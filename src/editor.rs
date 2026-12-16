@@ -381,9 +381,15 @@ pub fn edit_prompt(target_label: &str, previous: Option<&str>) -> Result<Option<
     }
 }
 
+/// Buffer inicial do editor de ticket (gossnab#95): criação abre
+/// **vazio** — o molde antigo foi aposentado porque a higiene de
+/// tickets é responsabilidade dos validadores do lunokhod#25, não de
+/// quem cria. Retry/edição preserva o texto anterior, como antes.
+pub fn ticket_initial_buffer(previous: Option<&str>) -> &str {
+    previous.unwrap_or("")
+}
+
 pub fn edit_ticket(target_label: &str, previous: Option<&str>) -> Result<Option<String>, String> {
-    let initial = previous.unwrap_or(
-        "# feat(escopo): resumo curto do ticket\n\n// Descreva o contexto e critérios de aceite.\n",
-    );
+    let initial = ticket_initial_buffer(previous);
     edit_text(&format!("Ticket Direto ({})", target_label), initial)
 }
