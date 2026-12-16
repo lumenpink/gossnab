@@ -177,8 +177,15 @@ A Gambi é um servidor fraco que roda quase tudo (~40 projetos); a reconciliaç�
 * Artefatos de staging (`staging_artifacts`) e deployments (`deployments`) são persistidos em SQLite: `GET /api/v1/artifacts/pending-cd` e o registro de `POST /api/v1/events/deployment` leem e escrevem no banco quando ele existe, e restart do `gossnabd` não perde pendência de CD nem histórico de deployments. Sem banco, a memória segue como fallback.
 * Dispatches não sobrevivem ao processo que os executa: na subida do daemon, todo dispatch `pending`/`running` é recolhido como órfão (`failed`, erro `órfão por restart/interrupção`), e um reaper periódico recolhe os que ultrapassam a idade máxima configurável (`GOSSNAB_ORPHAN_MAX_AGE_SECS`, padrão 1800s). Cada recolhimento é contado e registrado em log — nada de `running` eterno silencioso.
 
+#### 5.7 Log do dispatch: flush parcial, teto e truncamento sinalizado (Ticket #87)
 
-#### 5.7 Releases de apps: fonte única da verdade (Ticket #86)
+* O Kombinat (`kn`) não tem log próprio: a stdout/stderr dele é capturada pelo Gossnab em fluxo (streaming), não mais só ao fim do processo via `Command::output()`. Cada trecho lido é sanitizado com `sanitize_log_output` antes de persistir — segredo que aparece no fluxo sai redigido (`[REDACTED]`) também no log parcial.
+* Trechos são gravados em `dispatches.log_output` periodicamente durante a execução (flush a cada trecho, com coalescência mínima de 100 ms entre gravações). Como `GET /api/v1/dispatches/{id}` lê do banco, um dispatch `running` devolve o log parcial já capturado, sem esperar o processo terminar.
+* Teto por dispatch: o log guardado mantém os **últimos N bytes** do fluxo combinado (stdout, depois stderr separada por `--- stderr ---`), com N configurável pela variável de ambiente `GOSSNAB_DISPATCH_LOG_MAX_BYTES` (padrão 65536 = 64 KiB; valor inválido ou zero volta ao padrão). O corte respeita fronteira de caractere UTF-8.
+* Corte nunca é silencioso: quando bytes são descartados, o log persistido começa com o marcador `[log truncado: X bytes descartados]`, onde X é o total acumulado de bytes descartados naquele dispatch. O marcador é metadado e não conta no teto.
+* Ao fim do processo, o resultado (`success`/`failed`, duração e mensagem de erro derivada de stderr/stdout) é gravado como antes, com o log final já truncado e sinalizado quando aplicável.
+
+#### 5.8 Releases de apps: fonte única da verdade (Ticket #86)
 
 `GET /api/v1/apps/{slug}/update` e o campo `apps` de `GET /api/v1/catalog` leem uma única fonte real: a tabela persistida `app_releases` (com fallback em memória sem banco, no mesmo padrão das seções 5.3 e 5.6). Nenhuma versão, SHA-256, URL ou data é constante no código.
 
@@ -246,7 +253,7 @@ Exemplo canônico (é este JSON, campo a campo, que o cliente do Kombinat deve e
 * **Efeito no Gossnab (somente no sucesso):**
   1. Remove o `StagingArtifact` de `pending-cd` (em memória e no SQLite, quando há banco).
   2. Registra o `DeploymentEvent` no histórico de deployments.
-  3. Se `status = "success"` e o artefato referenciado existe, publica a release do app (§5.7): snapshot de versão, canal, SHA-256 e URL do artefato em `app_releases`, feito antes da purga do item 1.
+  3. Se `status = "success"` e o artefato referenciado existe, publica a release do app (§5.8): snapshot de versão, canal, SHA-256 e URL do artefato em `app_releases`, feito antes da purga do item 1.
 * **Versionamento:** campo novo ou mudança de tipo exige revisão coordenada do contrato (provedor publica nova revisão do OpenAPI e o consumidor atualiza o snapshot no mesmo ciclo); não há compatibilidade silenciosa com formatos anteriores.
 
 ---
@@ -256,7 +263,7 @@ Exemplo canônico (é este JSON, campo a campo, que o cliente do Kombinat deve e
 Endpoints públicos de alta performance em cache:
 
 #### 7.1 `GET /api/v1/apps/{slug}/update?channel={stable|dev}`
-Suporta o subcomando de auto-atualização do perfil Kollontai (`<slug> check-update` / `<slug> update`). Os valores vêm da release registrada mais recente do slug naquele canal (§5.7); slug sem release no canal recebe `404`. Exemplo de resposta para uma release registrada:
+Suporta o subcomando de auto-atualização do perfil Kollontai (`<slug> check-update` / `<slug> update`). Os valores vêm da release registrada mais recente do slug naquele canal (§5.8); slug sem release no canal recebe `404`. Exemplo de resposta para uma release registrada:
 ```json
 {
   "app": "lauda",
@@ -269,7 +276,7 @@ Suporta o subcomando de auto-atualização do perfil Kollontai (`<slug> check-up
 ```
 
 #### 7.2 `GET /api/v1/catalog`
-Alimenta dinamicamente a vitrine web da Banca (`banca.2lp.in`), listando todos os aplicativos, canais ativos, contagem de downloads e histórico auditado. O campo `apps` é derivado das releases registradas (§5.7), nunca de constantes; sem releases, é lista vazia.
+Alimenta dinamicamente a vitrine web da Banca (`banca.2lp.in`), listando todos os aplicativos, canais ativos, contagem de downloads e histórico auditado. O campo `apps` é derivado das releases registradas (§5.8), nunca de constantes; sem releases, é lista vazia.
 
 ---
 

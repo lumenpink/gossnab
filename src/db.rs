@@ -557,6 +557,19 @@ impl Database {
         Ok(())
     }
 
+    /// Grava apenas o log (parcial ou final) de um dispatch, sem tocar no
+    /// status — é o flush incremental do Ticket #87.
+    pub fn update_dispatch_log(&self, id: &str, log_output: &str) -> Result<(), String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let now = chrono::Utc::now().to_rfc3339();
+        conn.execute(
+            "UPDATE dispatches SET log_output = ?1, updated_at = ?2 WHERE id = ?3",
+            params![log_output, now, id],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
     pub fn update_dispatch_result(
         &self,
         id: &str,
