@@ -18,13 +18,22 @@ paths:
         required: true
         schema:
           type: string
+      - name: channel
+        in: query
+        description: 'Canal de distribuição (padrão: stable)'
+        required: false
+        schema:
+          type: string
+          nullable: true
       responses:
         '200':
-          description: Informações de atualização para o app e canal solicitado
+          description: Informações de atualização para o app e canal solicitado, da release registrada mais recente
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AppUpdateResponse'
+        '404':
+          description: Nenhuma release registrada para este app neste canal
   /api/v1/artifacts/pending-cd:
     get:
       tags:

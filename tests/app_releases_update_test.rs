@@ -154,7 +154,9 @@ async fn test_releases_persist_in_db_across_state_rebuild() {
         ..Default::default()
     });
     let app = app_router_with_state(state.clone());
-    publish(&state, app, "success").await;
+    publish(&state, app.clone(), "success").await;
+    drop(app);
+    drop(state);
 
     // Novo estado só com o mesmo banco: a release continua consultável.
     let state2 = Arc::new(AppState {
