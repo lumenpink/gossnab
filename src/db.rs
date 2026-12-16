@@ -115,6 +115,20 @@ impl Database {
         )
         .map_err(|e| format!("Falha ao inicializar schema de deployments: {}", e))?;
 
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS app_releases (
+                seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                app TEXT NOT NULL,
+                version TEXT NOT NULL,
+                channel TEXT NOT NULL,
+                sha256 TEXT NOT NULL,
+                download_url TEXT NOT NULL,
+                published_at TEXT NOT NULL
+            )",
+            [],
+        )
+        .map_err(|e| format!("Falha ao inicializar schema de app_releases: {}", e))?;
+
         // Migração aditiva idempotente para bancos já existentes
         for alter in [
             "ALTER TABLE repos ADD COLUMN aliases TEXT",
@@ -754,6 +768,53 @@ impl Database {
                     status: row.get(4)?,
                     staging_purged: row.get::<_, i64>(5)? != 0,
                     nodes_updated: serde_json::from_str(&nodes_str).unwrap_or_default(),
+                })
+            })
+            .map_err(|e| e.to_string())?;
+        let mut res = Vec::new();
+        for r in rows {
+            res.push(r.map_err(|e| e.to_string())?);
+        }
+        Ok(res)
+    }
+
+    /// Registra uma release publicada de app (Ticket #86).
+    pub fn insert_app_release(&self, rel: &crate::models::AppRelease) -> Result<(), String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        conn.execute(
+            "INSERT INTO app_releases (app, version, channel, sha256, download_url, published_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                rel.app,
+                rel.version,
+                rel.channel,
+                rel.sha256,
+                rel.download_url,
+                rel.published_at,
+            ],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    /// Lista as releases em ordem de registro (a última de cada
+    /// app/canal é a vigente).
+    pub fn list_app_releases(&self) -> Result<Vec<crate::models::AppRelease>, String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT app, version, channel, sha256, download_url, published_at FROM app_releases ORDER BY seq ASC",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok(crate::models::AppRelease {
+                    app: row.get(0)?,
+                    version: row.get(1)?,
+                    channel: row.get(2)?,
+                    sha256: row.get(3)?,
+                    download_url: row.get(4)?,
+                    published_at: row.get(5)?,
                 })
             })
             .map_err(|e| e.to_string())?;

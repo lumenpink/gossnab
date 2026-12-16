@@ -89,7 +89,11 @@ async fn test_app_update_and_catalog() {
     let state = Arc::new(AppState::default());
     let app = app_router_with_state(state.clone());
 
-    // 1. GET /api/v1/apps/lauda/update
+    // 1. GET /api/v1/apps/lauda/update — Ticket #86: sem release
+    // registrada para o slug, a resposta é 404 explícito, nunca
+    // uma versão inventada (o comportamento antigo devolvia 200
+    // com constantes). O fluxo completo release → update vive em
+    // tests/app_releases_update_test.rs.
     let req = Request::builder()
         .uri("/api/v1/apps/lauda/update?channel=stable")
         .method("GET")
@@ -97,7 +101,7 @@ async fn test_app_update_and_catalog() {
         .unwrap();
 
     let res = app.clone().oneshot(req).await.unwrap();
-    assert_eq!(res.status(), StatusCode::OK);
+    assert_eq!(res.status(), StatusCode::NOT_FOUND);
 
     // 2. GET /api/v1/catalog
     let req = Request::builder()

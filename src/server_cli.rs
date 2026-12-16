@@ -58,7 +58,35 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 db: crate::db::Database::open(&crate::db::default_db_path())
                     .ok()
                     .map(std::sync::Arc::new),
+                // Ticket #85: notificador montado do ambiente
+                // (canais ntfy/Telegram; sem config, fica desligado).
+                notifier: std::sync::Arc::new(crate::notifications::Notifier::from_env()),
                 ..Default::default()
+            });
+
+            // Flush das notificações (Ticket #85): libera os pushes
+            // retidos pela janela de silêncio e o resumo agregado de
+            // sucessos, uma vez por minuto.
+            let flush_state = std::sync::Arc::clone(&state);
+            tokio::spawn(async move {
+                let mut interval = tokio::time::interval(tokio::time::Duration::from_secs(60));
+                interval.tick().await;
+                loop {
+                    interval.tick().await;
+                    let notifier = std::sync::Arc::clone(&flush_state.notifier);
+                    let _ = tokio::task::spawn_blocking(move || {
+                        let now = chrono::Utc::now().timestamp();
+                        for (kind, result) in notifier.flush(now) {
+                            if let Err(e) = result {
+                                eprintln!(
+                                    "★ [NOTIFICAÇÕES] falha ao notificar via {:?}: {}",
+                                    kind, e
+                                );
+                            }
+                        }
+                    })
+                    .await;
+                }
             });
 
             // Inicia tarefa periódica de convergência eventual em segundo plano (padrão: 60 minutos)

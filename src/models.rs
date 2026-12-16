@@ -233,6 +233,28 @@ pub struct AppUpdateResponse {
     pub published_at: String,
 }
 
+/// Release publicada de um app (Ticket #86): SSOT de
+/// `GET /api/v1/apps/{slug}/update` e dos `apps` do catálogo.
+/// Nasce só de `DeploymentEvent` com `status = "success"`, com
+/// snapshot do `StagingArtifact` despachado (SHA-256 e URL reais
+/// registrados para aquele artefato) antes da purga do staging.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct AppRelease {
+    #[schema(example = "lauda")]
+    pub app: String,
+    #[schema(example = "1.4.0")]
+    pub version: String,
+    #[schema(example = "stable")]
+    pub channel: String,
+    #[schema(example = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")]
+    pub sha256: String,
+    #[schema(example = "https://gambi.2lp.in/api/packages/lumen/generic/lauda/1.4.0/lauda.tar.gz")]
+    pub download_url: String,
+    #[schema(example = "2026-11-08T11:50:00Z")]
+    pub published_at: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CatalogApp {
@@ -325,9 +347,13 @@ pub struct AppState {
     /// desarmada, o daemon arma via `AuthConfig::from_env`.
     pub auth: crate::auth::AuthConfig,
     pub db: Option<std::sync::Arc<crate::db::Database>>,
+    /// Notificador de despacho (Ticket #85): desligado por padrão;
+    /// o daemon o monta a partir do ambiente.
+    pub notifier: std::sync::Arc<crate::notifications::Notifier>,
     pub active_jobs: std::sync::RwLock<HashMap<String, QueueItem>>,
     pub staging_artifacts: std::sync::RwLock<Vec<StagingArtifact>>,
     pub deployments: std::sync::RwLock<Vec<DeploymentEvent>>,
+    pub app_releases: std::sync::RwLock<Vec<AppRelease>>,
     pub catalog_repos: std::sync::RwLock<HashMap<String, RepoEntry>>,
     pub repo_hooks: std::sync::RwLock<HashMap<String, Vec<RepoHookRegistration>>>,
     pub recent_dispatches: std::sync::RwLock<HashMap<String, std::time::Instant>>,
