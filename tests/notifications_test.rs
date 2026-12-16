@@ -310,3 +310,86 @@ fn config_defaults_match_the_house_policy() {
     assert!(!cfg.notify_external_success);
     assert!(cfg.public_url.is_none());
 }
+
+// ---- Fronteiras (ph7) ----
+
+#[test]
+fn channel_request_formats_match_esporo_shape() {
+    let poster = Arc::new(FakePoster::default());
+    let notifier = notifier_with(&poster, &[]);
+    let event = NotificationEvent::dispatch_failed(
+        &failed_record(),
+        notifier.detail_url("disp-teste-1").as_deref(),
+        LOCAL_NOON,
+    );
+    notifier.notify(&event, LOCAL_NOON);
+    let reqs = poster.requests.lock().unwrap();
+    let ntfy = reqs
+        .iter()
+        .find(|(u, _, _)| u.contains("ntfy.example"))
+        .unwrap();
+    assert!(ntfy
+        .1
+        .iter()
+        .any(|(k, v)| k == "Authorization" && v == "Bearer token-sintetico"));
+    assert!(ntfy.1.iter().any(|(k, v)| k == "Priority" && v == "5"));
+    assert!(ntfy.1.iter().any(|(k, _)| k == "Title"));
+    let telegram = reqs
+        .iter()
+        .find(|(u, _, _)| u.contains("api.telegram.org"))
+        .unwrap();
+    let body: serde_json::Value = serde_json::from_str(&telegram.2).unwrap();
+    assert_eq!(body["chat_id"], "12345");
+    assert!(body["text"].as_str().unwrap().contains("disp-teste-1"));
+}
+
+#[test]
+fn silence_same_day_window_and_invalid_config_fallback() {
+    let w = SilenceWindow::parse("01:00", "05:00").unwrap();
+    assert!(w.contains(60));
+    assert!(w.contains(4 * 60 + 59));
+    assert!(!w.contains(5 * 60));
+    assert!(!w.contains(0));
+
+    let mut map = synthetic_config_map();
+    map.insert("GOSSNAB_SILENCE_START".to_string(), "xx".to_string());
+    map.insert("GOSSNAB_SILENCE_END".to_string(), "06:00".to_string());
+    let cfg = NotificationConfig::from_map(&map);
+    assert_eq!(
+        cfg.silence,
+        SilenceWindow::default(),
+        "config inválida cai no padrão 22h–06h"
+    );
+}
+
+#[test]
+fn external_success_is_also_held_by_silence() {
+    let poster = Arc::new(FakePoster::default());
+    let notifier = notifier_with(&poster, &[("GOSSNAB_NOTIFY_EXTERNAL_SUCCESS", "true")]);
+    let mut rec = failed_record();
+    rec.status = "success".to_string();
+    let ev = NotificationEvent::dispatch_succeeded(&rec, true, LOCAL_23H);
+    assert!(notifier.notify(&ev, LOCAL_23H).is_empty());
+    assert_eq!(poster.count(), 0);
+    assert_eq!(notifier.flush(LOCAL_07H).len(), 2);
+    assert_eq!(poster.count(), 2);
+}
+
+#[test]
+fn failed_and_stuck_for_same_dispatch_are_distinct_events() {
+    let poster = Arc::new(FakePoster::default());
+    let notifier = notifier_with(&poster, &[]);
+    let failed = NotificationEvent::dispatch_failed(
+        &failed_record(),
+        notifier.detail_url("disp-teste-1").as_deref(),
+        LOCAL_NOON,
+    );
+    let stuck = NotificationEvent::dispatch_stuck(
+        &failed_record(),
+        notifier.detail_url("disp-teste-1").as_deref(),
+        LOCAL_NOON,
+    );
+    assert_eq!(notifier.notify(&failed, LOCAL_NOON).len(), 2);
+    assert_eq!(notifier.notify(&stuck, LOCAL_NOON).len(), 2);
+    assert_eq!(poster.count(), 4);
+}
