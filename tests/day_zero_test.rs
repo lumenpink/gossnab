@@ -228,6 +228,112 @@ fn day_zero_start_failure_removes_the_created_dir() {
     );
 }
 
+// ---------- Fase 7: mutantes e fronteiras ----------
+
+#[test]
+fn day_zero_blank_forge_is_missing_forge() {
+    let dir = tempdir().expect("tempdir");
+    let target = dir.path().join("novo-app");
+    let mut opts = base_opts(target.clone());
+    opts.forge_host = Some("   ".to_string());
+    let check = |_info: &RepoForgeInfo, number: u64| Ok(issue(number, "open"));
+    let start = |_root: &Path, _n: u64, _info: &RepoForgeInfo| -> Result<(), String> {
+        panic!("sem start sem forja");
+    };
+    let deps = DayZeroDeps {
+        check_ticket: &check,
+        run_start: &start,
+    };
+    let err = run_day_zero(&opts, &deps).expect_err("forja em branco é forja ausente");
+    assert!(err.contains("ERR_DAYZERO_FORGE_REQUIRED"), "erro: {}", err);
+    assert!(!target.exists());
+}
+
+#[test]
+fn day_zero_accepts_profile_url_and_kollontai_alias() {
+    for (tag, profile) in [("url", "https://lilya.2lp.in"), ("alias", "kollontai")] {
+        let dir = tempdir().expect("tempdir");
+        let target = dir.path().join("novo-app");
+        let mut opts = base_opts(target.clone());
+        opts.profile_url = Some(profile.to_string());
+        let check = |_info: &RepoForgeInfo, number: u64| Ok(issue(number, "open"));
+        let start = |root: &Path, _n: u64, _info: &RepoForgeInfo| {
+            let out = std::process::Command::new("git")
+                .args(["checkout", "-b", "chore/1-inauguracao"])
+                .current_dir(root)
+                .output()
+                .expect("git checkout -b");
+            assert!(out.status.success());
+            Ok(())
+        };
+        let deps = DayZeroDeps {
+            check_ticket: &check,
+            run_start: &start,
+        };
+        run_day_zero(&opts, &deps)
+            .unwrap_or_else(|e| panic!("perfil {} ({}) deve ser aceito: {}", tag, profile, e));
+        assert!(target.join("README.md").is_file());
+    }
+}
+
+#[test]
+fn day_zero_check_receives_the_forge_coordinates() {
+    let dir = tempdir().expect("tempdir");
+    let target = dir.path().join("novo-app");
+    let opts = base_opts(target);
+    let seen: Events = Rc::new(RefCell::new(Vec::new()));
+    let ev = seen.clone();
+    let check = move |info: &RepoForgeInfo, _n: u64| {
+        ev.borrow_mut()
+            .push(format!("{}:{}/{}", info.host, info.owner, info.repo));
+        Ok(issue(1, "open"))
+    };
+    let start = |root: &Path, _n: u64, _info: &RepoForgeInfo| {
+        let out = std::process::Command::new("git")
+            .args(["checkout", "-b", "chore/1-inauguracao"])
+            .current_dir(root)
+            .output()
+            .expect("git checkout -b");
+        assert!(out.status.success());
+        Ok(())
+    };
+    let deps = DayZeroDeps {
+        check_ticket: &check,
+        run_start: &start,
+    };
+    run_day_zero(&opts, &deps).expect("rito");
+    assert_eq!(
+        seen.borrow().as_slice(),
+        ["gambi.2lp.in:lumen/novo-app".to_string()]
+    );
+}
+
+#[test]
+fn day_zero_verifies_before_refusing_a_nonempty_target() {
+    let dir = tempdir().expect("tempdir");
+    let target = dir.path().join("novo-app");
+    std::fs::create_dir_all(&target).unwrap();
+    std::fs::write(target.join("ocupado.txt"), "x").unwrap();
+    let opts = base_opts(target);
+    let events: Events = Rc::new(RefCell::new(Vec::new()));
+    let ev = events.clone();
+    let check = move |_info: &RepoForgeInfo, number: u64| {
+        ev.borrow_mut().push(format!("check:{}", number));
+        Ok(issue(number, "open"))
+    };
+    let start = |_root: &Path, _n: u64, _info: &RepoForgeInfo| -> Result<(), String> {
+        panic!("start não roda com destino ocupado");
+    };
+    let deps = DayZeroDeps {
+        check_ticket: &check,
+        run_start: &start,
+    };
+    let err = run_day_zero(&opts, &deps).expect_err("destino não vazio é recusado no init");
+    assert!(err.contains("não está vazio"), "erro: {}", err);
+    // A verificação do ticket aconteceu ANTES da recusa do init.
+    assert_eq!(events.borrow().as_slice(), ["check:1".to_string()]);
+}
+
 #[test]
 fn day_zero_honors_custom_genesis_ticket_number() {
     let dir = tempdir().expect("tempdir");
