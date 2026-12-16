@@ -36,6 +36,29 @@ fn the_old_mold_literal_is_gone_from_the_editor() {
     );
 }
 
+// ---------- Fase 7: mutantes e fronteiras ----------
+
+#[test]
+fn explicit_empty_previous_is_empty_and_divan_template_survives() {
+    assert_eq!(ticket_initial_buffer(Some("")), "");
+    // O molde do Divan (prompts de IA) NÃO é o molde de ticket:
+    // fora do escopo, segue existindo.
+    let source = include_str!("../src/editor.rs");
+    assert!(
+        source.contains("format_divan_prompt_template"),
+        "o template de prompt do Divan não foi tocado"
+    );
+}
+
+#[test]
+fn hand_written_comment_lines_still_parse_as_before() {
+    // Linhas `//` escritas à mão continuam sendo ignoradas pelo
+    // parser existente — comportamento antigo, não validação nova.
+    let (title, _body) =
+        parse_ticket_buffer("// nota minha\nfeat: titulo real\n\nCorpo.\n").expect("parseia");
+    assert_eq!(title, "feat: titulo real");
+}
+
 #[test]
 fn empty_buffer_is_still_refused_by_the_existing_parser() {
     // Nenhuma validação nova, nenhuma removida: salvar o editor sem
