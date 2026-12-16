@@ -14,6 +14,7 @@
 ## [Unreleased]
 
 ### Features
+- **notificações:** Gossnab emite falhas e marcos de despacho via ntfy e Telegram — falha, falha repetida no teto de reconciliação, dispatch preso e erro de ciclo, com dedup, janela de silêncio e resumo agregado de sucessos (closes #85 - ph9)
 - **editor:** molde de criação de ticket aposentado — o editor abre com o buffer vazio e a higiene de tickets fica só com os validadores do lunokhod (closes #95 - ph9)
 - **webhooks:** webhook do GitHub valida assinatura e checks verdes (`check_suite`) e despacha o publish da dev pro Kombinat, exatamente um despacho por (repo, SHA), com reconciliação por polling (closes #94 - ph9)
 - **scaffold:** `gn new` executa o rito do Dia Zero — verifica o ticket de inauguração na forja antes de qualquer ação, init local, `cccp start` antes do primeiro arquivo e anatomia sobre a branch do ticket; não cria mais repo nem ticket (closes #92 - ph9)
