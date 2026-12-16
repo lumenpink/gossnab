@@ -826,7 +826,9 @@ pub async fn get_pending_cd(State(state): State<Arc<AppState>>) -> Json<Vec<Stag
     path = "/api/v1/events/deployment",
     request_body = DeploymentEvent,
     responses(
-        (status = 200, description = "Deploy e purga de staging confirmados")
+        (status = 200, description = "Deploy e purga de staging confirmados"),
+        (status = 400, description = "JSON sintaticamente inválido"),
+        (status = 422, description = "Payload fora do contrato: campo desconhecido (deny_unknown_fields), campo obrigatório ausente ou tipo errado; a mensagem nomeia o problema e nenhum artefato é removido")
     )
 )]
 pub async fn post_deployment_event(

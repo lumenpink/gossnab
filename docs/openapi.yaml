@@ -206,6 +206,10 @@ paths:
       responses:
         '200':
           description: Deploy e purga de staging confirmados
+        '400':
+          description: JSON sintaticamente inválido
+        '422':
+          description: 'Payload fora do contrato: campo desconhecido (deny_unknown_fields), campo obrigatório ausente ou tipo errado; a mensagem nomeia o problema e nenhum artefato é removido'
   /api/v1/queue:
     get:
       tags:
@@ -511,6 +515,13 @@ components:
           minimum: 0
     DeploymentEvent:
       type: object
+      description: |-
+        Evento de deployment Gossnab↔Kombinat (contrato único versionado,
+        gossnab#82): notificação do Kombinat ao concluir uma implantação.
+        O Gossnab é a fonte da verdade deste formato; a rota é
+        `POST /api/v1/events/deployment` e a deserialização é estrita
+        (`deny_unknown_fields`): campo desconhecido, ausente ou com tipo
+        errado é rejeitado com erro explícito, sem efeito colateral.
       required:
       - artifact_id
       - app
@@ -522,28 +533,35 @@ components:
       properties:
         app:
           type: string
+          description: Slug do aplicativo implantado
           example: lauda
         artifact_id:
           type: string
           format: uuid
+          description: UUID do StagingArtifact que foi despachado (o `id` devolvido por GET /api/v1/artifacts/pending-cd)
           example: 550e8400-e29b-41d4-a716-446655440000
         channel:
           type: string
+          description: 'Canal de distribuição do artefato (ex.: stable, dev)'
           example: stable
         nodes_updated:
           type: array
           items:
             type: string
+          description: 'Nós atualizados pela implantação (ex.: ["obizero"])'
           example:
           - obizero
         staging_purged:
           type: boolean
+          description: true se o pacote de staging foi purgado do registry ao concluir o deploy
           example: true
         status:
           type: string
+          description: 'Resultado do deploy: valores canônicos "success" e "failure", registrados como relatados pelo Kombinat'
           example: success
         version:
           type: string
+          description: Versão implantada
           example: 1.4.0
       additionalProperties: false
     DispatchRecord:

@@ -100,21 +100,34 @@ pub struct DispatchSummary {
     pub latest_updated_at: Option<String>,
 }
 
+/// Evento de deployment Gossnab↔Kombinat (contrato único versionado,
+/// gossnab#82): notificação do Kombinat ao concluir uma implantação.
+/// O Gossnab é a fonte da verdade deste formato; a rota é
+/// `POST /api/v1/events/deployment` e a deserialização é estrita
+/// (`deny_unknown_fields`): campo desconhecido, ausente ou com tipo
+/// errado é rejeitado com erro explícito, sem efeito colateral.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DeploymentEvent {
+    /// UUID do StagingArtifact que foi despachado (o `id` devolvido por GET /api/v1/artifacts/pending-cd)
     #[schema(example = "550e8400-e29b-41d4-a716-446655440000")]
     pub artifact_id: Uuid,
+    /// Slug do aplicativo implantado
     #[schema(example = "lauda")]
     pub app: String,
+    /// Versão implantada
     #[schema(example = "1.4.0")]
     pub version: String,
+    /// Canal de distribuição do artefato (ex.: stable, dev)
     #[schema(example = "stable")]
     pub channel: String,
+    /// Resultado do deploy: valores canônicos "success" e "failure", registrados como relatados pelo Kombinat
     #[schema(example = "success")]
     pub status: String,
+    /// true se o pacote de staging foi purgado do registry ao concluir o deploy
     #[schema(example = true)]
     pub staging_purged: bool,
+    /// Nós atualizados pela implantação (ex.: ["obizero"])
     #[schema(example = json!(["obizero"]))]
     pub nodes_updated: Vec<String>,
 }
