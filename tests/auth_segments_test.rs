@@ -334,6 +334,95 @@ async fn rota_fora_da_matriz_404() {
     assert_eq!(res.status(), StatusCode::NOT_FOUND);
 }
 
+// ---------- Fronteiras de segmento (fase 7) ----------
+
+#[tokio::test]
+async fn head_de_rota_get_segue_o_segmento_read() {
+    let res = armed_app()
+        .oneshot(with_bearer(req("HEAD", "/api/v1/queue"), READER_TOKEN))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+
+    let res = armed_app().oneshot(req("HEAD", "/api/v1/queue")).await.unwrap();
+    assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn catalog_ingest_exige_admin_e_nao_write() {
+    let res = armed_app()
+        .oneshot(with_bearer(
+            req("POST", "/api/v1/catalog/ingest"),
+            WRITER_TOKEN,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn hooks_exige_admin_e_nao_read() {
+    let res = armed_app()
+        .oneshot(with_bearer(
+            req("POST", "/api/v1/repos/lumen/app/hooks"),
+            READER_TOKEN,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn deployment_com_token_admin_200() {
+    // admin implica write.
+    let request = Request::builder()
+        .method("POST")
+        .uri("/api/v1/events/deployment")
+        .header("content-type", "application/json")
+        .body(deployment_body())
+        .unwrap();
+    let res = armed_app()
+        .oneshot(with_bearer(request, ADMIN_TOKEN))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn swagger_e_openapi_sao_segmento_read() {
+    let res = armed_app()
+        .oneshot(req("GET", "/api/v1/openapi.yaml"))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+
+    let res = armed_app()
+        .oneshot(with_bearer(req("GET", "/api/v1/openapi.yaml"), READER_TOKEN))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn matriz_cobre_todas_as_rotas_do_router() {
+    // Guarda da matriz: cada par (método, rota) conhecido tem segmento.
+    for (method, path, _) in gossnab::auth::ROUTE_SEGMENTS {
+        let m = if *method == "GET" {
+            axum::http::Method::GET
+        } else {
+            axum::http::Method::POST
+        };
+        assert!(
+            gossnab::auth::segment_for(&m, path).is_some(),
+            "rota da matriz sem segmento: {} {}",
+            method,
+            path
+        );
+    }
+    assert!(gossnab::auth::segment_for(&axum::http::Method::DELETE, "/api/v1/queue").is_none());
+    assert!(gossnab::auth::segment_for(&axum::http::Method::GET, "/nada").is_none());
+}
+
 // ---------- Contrato de configuração (from_env) ----------
 
 #[test]
