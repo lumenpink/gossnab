@@ -181,7 +181,7 @@ A Gambi é um servidor fraco que roda quase tudo (~40 projetos); a reconciliaç�
 
 ### 6. Contratos de API para a CD (Kombinat)
 
-Acesso restrito à rede privada interna, autenticado por token `Authorization: Bearer <GOSSNAB_INTERNAL_TOKEN>`:
+Acesso restrito à rede privada interna (§2). **Estado como implementado (conferido no router em gossnab#82):** estas rotas não validam token — não há middleware de autenticação no `gossnabd` para elas; o controle de acesso é a própria rede interna. O cliente não deve enviar `Authorization` esperando validação, e nenhuma rejeição `401` faz parte destes contratos hoje.
 
 #### 6.1 `GET /api/v1/artifacts/pending-cd`
 Retorna todos os artefatos em staging prontos para despacho:
