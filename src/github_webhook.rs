@@ -323,6 +323,16 @@ pub fn fetch_check_suites(owner: &str, repo: &str) -> Result<Vec<CheckSuiteFacts
         .body_mut()
         .read_json()
         .map_err(|e| format!("Falha ao interpretar check-suites de {}/{}: {}", owner, repo, e))?;
+    Ok(parse_check_suites_response(owner, repo, &body))
+}
+
+/// Converte a resposta de `GET /repos/{owner}/{repo}/check-suites`
+/// nos mesmos fatos que o webhook produz (peça pura, testável).
+pub fn parse_check_suites_response(
+    owner: &str,
+    repo: &str,
+    body: &serde_json::Value,
+) -> Vec<CheckSuiteFacts> {
     let mut facts = Vec::new();
     if let Some(suites) = body["check_suites"].as_array() {
         for suite in suites {
@@ -343,7 +353,7 @@ pub fn fetch_check_suites(owner: &str, repo: &str) -> Result<Vec<CheckSuiteFacts
             });
         }
     }
-    Ok(facts)
+    facts
 }
 
 /// Um tique da reconciliação do GitHub: para cada repo catalogado,

@@ -251,6 +251,96 @@ async fn red_and_unknown_events_dispatch_nothing() {
     assert!(publish_dev_dispatches(&db).is_empty());
 }
 
+// ---------- Fase 7: mutantes e fronteiras ----------
+
+#[test]
+fn decide_rejects_missing_conclusion_and_parse_requires_full_name() {
+    let mut no_conclusion = facts();
+    no_conclusion.conclusion = None;
+    assert_eq!(
+        decide_publish_dispatch(&no_conclusion, true, false),
+        PublishDecision::Ignore(IgnoreReason::NotGreen)
+    );
+
+    let sem_repo = serde_json::json!({
+        "action": "completed",
+        "check_suite": { "head_sha": SHA, "conclusion": "success" }
+    });
+    assert!(parse_check_suite_event(&sem_repo).is_none());
+}
+
+#[test]
+fn reconcile_response_parses_into_the_same_facts() {
+    let body = serde_json::json!({
+        "total_count": 2,
+        "check_suites": [
+            { "head_sha": SHA, "status": "completed", "conclusion": "success",
+              "head_commit": { "id": SHA } },
+            { "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "status": "in_progress", "conclusion": null }
+        ]
+    });
+    let suites = gossnab::github_webhook::parse_check_suites_response("lumenpink", "cccp", &body);
+    assert_eq!(suites.len(), 2);
+    assert_eq!(suites[0].action.as_deref(), Some("completed"));
+    assert_eq!(suites[0].conclusion.as_deref(), Some("success"));
+    assert_eq!(suites[0].repo_full_name, "lumenpink/cccp");
+    // A suíte em andamento entra na decisão como não-concluída.
+    assert_eq!(
+        decide_publish_dispatch(&suites[1], true, false),
+        PublishDecision::Ignore(IgnoreReason::NotCompleted)
+    );
+    // E a verde reconciliada decide igual à do webhook.
+    assert!(matches!(
+        decide_publish_dispatch(&suites[0], true, false),
+        PublishDecision::Dispatch { .. }
+    ));
+}
+
+#[tokio::test]
+async fn idempotency_is_exact_per_repo_kind_and_sha() {
+    let (state, db, _dir) = state_with_catalog();
+    // Um dispatch de outro SHA e um dispatch de outro kind com o
+    // mesmo SHA não contam como "já despachado".
+    let base = gossnab::models::DispatchRecord {
+        id: "disp-pre1".to_string(),
+        app: "cccp".to_string(),
+        version: "ffffffffffffffffffffffffffffffffffffffff".to_string(),
+        channel: "dev".to_string(),
+        kind: "publish-dev".to_string(),
+        command: None,
+        status: "success".to_string(),
+        error_message: None,
+        log_output: None,
+        duration_ms: None,
+        created_at: "2026-12-15T00:00:00Z".to_string(),
+        updated_at: "2026-12-15T00:00:00Z".to_string(),
+    };
+    db.insert_dispatch(&base).expect("insere outro sha");
+    let mut other_kind = base.clone();
+    other_kind.id = "disp-pre2".to_string();
+    other_kind.version = SHA.to_string();
+    other_kind.kind = "cd".to_string();
+    db.insert_dispatch(&other_kind).expect("insere outro kind");
+
+    let d = process_github_event(&state, &facts());
+    assert!(
+        matches!(d, PublishDecision::Dispatch { .. }),
+        "nem outro SHA nem outro kind bloqueiam: {:?}",
+        d
+    );
+    assert_eq!(publish_dev_dispatches(&db).len(), 2);
+}
+
+#[tokio::test]
+async fn handler_blank_secret_is_also_fail_closed() {
+    let (state, _db, _dir) = state_with_catalog();
+    let body = serde_json::to_vec(&green_payload()).unwrap();
+    let (status, _) =
+        handle_github_webhook(&state, Some("   "), Some("check_suite"), None, &body);
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+}
+
 // ---------- Handler ----------
 
 #[tokio::test]
