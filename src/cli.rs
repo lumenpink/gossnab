@@ -50,7 +50,40 @@ pub enum Commands {
     /// Provisiona um novo repositório padronizado sob a norma GOST
     #[command(alias = "init")]
     New(NewArgs),
+
+    /// Despachos do servidor: lista filtrável ou detalhe com log (token de serviço, ticket #84)
+    Dispatches(DispatchesArgs),
+
+    /// Fila de jobs ativos no servidor (token de serviço, ticket #84)
+    Queue(QueueArgs),
+
+    /// Últimos runs de CI conhecidos pelo servidor (token de serviço, ticket #84)
+    Ci(CiArgs),
 }
+
+#[derive(Args, Debug, Clone, Default)]
+pub struct DispatchesArgs {
+    /// Id de um despacho específico (detalhe completo, com log)
+    pub id: Option<String>,
+
+    /// Filtro parcial pelo nome do app
+    #[arg(long)]
+    pub app: Option<String>,
+
+    /// Filtro por status (pending, running, success, failed)
+    #[arg(long)]
+    pub status: Option<String>,
+
+    /// Limite de registros na listagem
+    #[arg(long)]
+    pub limit: Option<usize>,
+}
+
+#[derive(Args, Debug, Clone, Default)]
+pub struct QueueArgs {}
+
+#[derive(Args, Debug, Clone, Default)]
+pub struct CiArgs {}
 
 #[derive(Args, Debug, Clone, Default)]
 pub struct ConfigArgs {}
@@ -842,6 +875,30 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
             };
             if let Err(e) = crate::scaffold::cmd_new(&opts) {
                 eprintln!("Erro no provisionamento: {}", e);
+                std::process::exit(1);
+            }
+        }
+        Some(Commands::Dispatches(args)) => {
+            if let Err(e) = crate::server_reads::cmd_dispatches(
+                cli.server.as_deref(),
+                args.id.as_deref(),
+                args.app.as_deref(),
+                args.status.as_deref(),
+                args.limit,
+            ) {
+                eprintln!("Erro: {}", e);
+                std::process::exit(1);
+            }
+        }
+        Some(Commands::Queue(_args)) => {
+            if let Err(e) = crate::server_reads::cmd_queue(cli.server.as_deref()) {
+                eprintln!("Erro: {}", e);
+                std::process::exit(1);
+            }
+        }
+        Some(Commands::Ci(_args)) => {
+            if let Err(e) = crate::server_reads::cmd_ci(cli.server.as_deref()) {
+                eprintln!("Erro: {}", e);
                 std::process::exit(1);
             }
         }

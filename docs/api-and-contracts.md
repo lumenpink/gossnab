@@ -194,6 +194,10 @@ A Gambi é um servidor fraco que roda quase tudo (~40 projetos); a reconciliaç�
 * **`GET /api/v1/apps/{slug}/update?channel=...`:** devolve a release mais recente (maior `published_at`/ordem de registro) daquele slug **naquele canal** (padrão `stable`), com `latest_version`, `sha256`, `download_url` e `published_at` da release. Slug sem release no canal → `404` explícito, nunca uma versão inventada.
 * **`GET /api/v1/catalog`:** `apps` é derivado das mesmas releases — uma entrada por app, com a release mais recente dele (qualquer canal), `name`/`description` vindos do `RepoEntry` catalogado de mesmo slug/nome quando ele existe (senão o slug como nome e descrição vazia). Sem releases, `apps` é lista vazia. Os `repos` do catálogo não mudam.
 
+#### 5.9 Token de serviço e leitura pela Blau (Ticket #84)
+
+A spec permanente é `docs/specs/spec-84-token-servico-blau-e-cliente.md`. Em resumo: os tokens de serviço do #83 são emitidos e geridos pelos subcomandos do `gossnabd` (`create-service-token`, `list-service-tokens`, `revoke-service-token`), que operam sobre a própria representação que o servidor autentica — a env `GOSSNAB_SERVICE_TOKENS` (`nome:sha256hex:escopos`, entradas separadas por `;`). Não há tabela de tokens: o valor aparece uma única vez na criação, na sessão da operadora, e só o hash é guardado/comparado. O middleware registra auditoria de cada acesso com token (`[AUDITORIA] token=<nome> <método> <rota>`, nunca o valor). O cliente `gossnab` lê com o token da env `GOSSNAB_TOKEN`: `gossnab dispatches [--app X] [--status Y]` e `gossnab dispatches <id>` (detalhe com log), `gossnab queue` e `gossnab ci`.
+
 ---
 
 ### 6. Contratos de API para a CD (Kombinat)

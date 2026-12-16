@@ -24,6 +24,27 @@ pub struct DaemonCli {
 pub enum DaemonCommands {
     /// Exporta o esquema da API OpenAPI 3.1
     Openapi,
+
+    /// Emite um token de serviço (o valor é exibido uma única vez) e a entrada para GOSSNAB_SERVICE_TOKENS
+    CreateServiceToken {
+        /// Nome do token (identidade, ex.: blau, kombinat)
+        #[arg(long)]
+        name: String,
+
+        /// Escopo do token (read, write ou admin); repita para mais de um
+        #[arg(long = "scope", default_value = "read")]
+        scopes: Vec<String>,
+    },
+
+    /// Lista os tokens de serviço de GOSSNAB_SERVICE_TOKENS (nome e escopos, nunca valores)
+    ListServiceTokens,
+
+    /// Revoga um token de serviço removendo a entrada de GOSSNAB_SERVICE_TOKENS
+    RevokeServiceToken {
+        /// Nome do token a revogar
+        #[arg(long)]
+        name: String,
+    },
 }
 
 pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
@@ -32,6 +53,15 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
     match cli.command {
         Some(DaemonCommands::Openapi) => {
             println!("{}", crate::openapi_yaml()?);
+        }
+        Some(DaemonCommands::CreateServiceToken { name, scopes }) => {
+            create_service_token(&name, &scopes)?;
+        }
+        Some(DaemonCommands::ListServiceTokens) => {
+            list_service_tokens()?;
+        }
+        Some(DaemonCommands::RevokeServiceToken { name }) => {
+            revoke_service_token(&name)?;
         }
         None => {
             let addr = format!("{}:{}", cli.host, cli.port);
@@ -191,5 +221,102 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
+    Ok(())
+}
+
+/// Emissão de token de serviço (Ticket #84): o valor aparece uma
+/// única vez, nesta sessão; o que se guarda e distribui é a entrada
+/// `nome:hash:escopos` de `GOSSNAB_SERVICE_TOKENS`.
+fn create_service_token(
+    name: &str,
+    raw_scopes: &[String],
+) -> Result<(), Box<dyn std::error::Error>> {
+    crate::service_tokens::validate_name(name)?;
+    let mut scopes: Vec<crate::auth::Scope> = Vec::new();
+    for raw in raw_scopes {
+        match crate::auth::Scope::parse(raw) {
+            Some(scope) => {
+                if !scopes.contains(&scope) {
+                    scopes.push(scope);
+                }
+            }
+            None => {
+                return Err(
+                    format!("escopo desconhecido: '{}' (use read, write ou admin)", raw).into(),
+                )
+            }
+        }
+    }
+    if scopes.is_empty() {
+        return Err("token sem escopo: informe ao menos --scope read".into());
+    }
+    let value = crate::service_tokens::generate_service_token()?;
+    let entry = crate::service_tokens::entry_for(name, &value, &scopes);
+    let existing = std::env::var("GOSSNAB_SERVICE_TOKENS").ok();
+    let composed = crate::service_tokens::compose_env(existing.as_deref(), &entry);
+    // A env composta tem que ser válida pro parser do #83 — prova
+    // local antes de entregar pra operadora.
+    crate::auth::AuthConfig::parse_service_tokens(&composed)?;
+    let labels: Vec<&str> = scopes
+        .iter()
+        .map(|s| crate::service_tokens::scope_label(*s))
+        .collect();
+    println!(
+        "★ Token de serviço '{}' criado (escopos: {})",
+        name,
+        labels.join(",")
+    );
+    println!("Valor (exibido uma única vez — guarde no cofre): {}", value);
+    println!("Entrada: {}", entry);
+    println!("GOSSNAB_SERVICE_TOKENS resultante: {}", composed);
+    Ok(())
+}
+
+/// Lista os tokens configurados na env: nome, escopos e prefixo do
+/// hash — valores não são recuperáveis do hash e nunca aparecem.
+fn list_service_tokens() -> Result<(), Box<dyn std::error::Error>> {
+    let raw =
+        std::env::var("GOSSNAB_SERVICE_TOKENS").map_err(|_| -> Box<dyn std::error::Error> {
+            "GOSSNAB_SERVICE_TOKENS não definida neste ambiente".into()
+        })?;
+    let tokens = crate::auth::AuthConfig::parse_service_tokens(&raw)?;
+    if tokens.is_empty() {
+        println!("Nenhum token de serviço configurado.");
+        return Ok(());
+    }
+    for token in &tokens {
+        let labels: Vec<&str> = token
+            .scopes
+            .iter()
+            .map(|s| crate::service_tokens::scope_label(*s))
+            .collect();
+        println!(
+            "{} — escopos: {} — sha256: {}…",
+            token.name,
+            labels.join(","),
+            &token.sha256_hex[..12]
+        );
+    }
+    Ok(())
+}
+
+/// Revogação: remove a entrada da env lida do ambiente e imprime a
+/// representação resultante (só hashes), pra operadora aplicar na
+/// stack; vale na próxima subida do daemon.
+fn revoke_service_token(name: &str) -> Result<(), Box<dyn std::error::Error>> {
+    let raw =
+        std::env::var("GOSSNAB_SERVICE_TOKENS").map_err(|_| -> Box<dyn std::error::Error> {
+            "GOSSNAB_SERVICE_TOKENS não definida neste ambiente".into()
+        })?;
+    let nova = crate::service_tokens::remove_entry(&raw, name)?;
+    println!("★ Token de serviço '{}' revogado da representação.", name);
+    if nova.is_empty() {
+        println!(
+            "GOSSNAB_SERVICE_TOKENS resultante: (vazia — remova a variável e reinicie o daemon)"
+        );
+    } else {
+        println!("GOSSNAB_SERVICE_TOKENS resultante: {}", nova);
+    }
+    println!("A revogação vale na próxima subida do gossnabd com a env atualizada.");
     Ok(())
 }
