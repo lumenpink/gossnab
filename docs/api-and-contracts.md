@@ -73,13 +73,15 @@ Registro imutável consolidado após a publicação externa definitiva na Banca 
 * `published_at`: Timestamp UTC de publicação.
 * `assets`: Lista de artefatos com seus respectivos SHA-256 e URLs na Banca.
 
-#### 3.5 `Deployment`
-Histórico de atualizações de servidores conteinerizados orquestradas pelo Kombinat:
+#### 3.5 `DeploymentEvent`
+Evento de deployment notificado pelo Kombinat ao concluir uma implantação; o formato canônico completo (campos, tipos, erros e versionamento) é o do §6.2, que manda neste documento:
+* `artifact_id`: UUID do `StagingArtifact` despachado.
 * `app`: Slug do serviço implantado.
-* `version`: Tag da imagem implantada.
-* `nodes`: Lista de servidores atualizados (`["obizero"]`, `["obione", "obitwo"]`).
-* `status`: `"success"` | `"rollback"`.
-* `deployed_at`: Timestamp UTC da conclusão.
+* `version`: Versão implantada.
+* `channel`: Canal de distribuição (`"stable"`, `"dev"`).
+* `status`: Resultado do deploy; valores canônicos `"success"` e `"failure"`, registrados como relatados.
+* `staging_purged`: Se o pacote de staging foi purgado do registry.
+* `nodes_updated`: Lista de servidores atualizados (`["obizero"]`, `["obione", "obitwo"]`).
 
 ---
 
@@ -199,7 +201,23 @@ Retorna todos os artefatos em staging prontos para despacho:
 ```
 
 #### 6.2 `POST /api/v1/events/deployment`
-Notificação enviada pelo Kombinat após concluir a publicação externa e a implantação nos servidores:
+Notificação enviada pelo Kombinat após concluir a publicação externa e a implantação nos servidores. **Contrato único Gossnab↔Kombinat (gossnab#82): o Gossnab é a fonte da verdade do formato**; a forma máquina-legível é o schema `DeploymentEvent` em `docs/openapi.yaml` (gerado das anotações `utoipa` e validado em teste de integração), e o consumidor versiona um snapshot dela em `docs/external/gossnab.yaml` no repo do Kombinat. A correção do cliente do Kombinat para este contrato é o ticket lumen/kombinat#53.
+
+* **Rota exata:** `POST /api/v1/events/deployment` — o prefixo `/api/v1` é a versão do contrato e faz parte da rota; a forma sem `/api/v1` não existe e retorna `404`.
+* **Content-Type:** `application/json`.
+* **Corpo (`DeploymentEvent`) — todos os campos são obrigatórios, nenhum outro campo é aceito:**
+
+| Campo | Tipo | Descrição |
+|---|---|---|
+| `artifact_id` | string (UUID) | `id` do `StagingArtifact` que foi despachado |
+| `app` | string | Slug do aplicativo implantado |
+| `version` | string | Versão implantada (ex.: `"1.4.0"`) |
+| `channel` | string | Canal de distribuição (ex.: `"stable"`, `"dev"`) |
+| `status` | string | Resultado do deploy; valores canônicos `"success"` e `"failure"`, registrados como relatados |
+| `staging_purged` | boolean | `true` se o pacote de staging foi purgado do registry |
+| `nodes_updated` | array de strings | Nós atualizados (ex.: `["obizero"]`) |
+
+Exemplo canônico (é este JSON, campo a campo, que o cliente do Kombinat deve enviar):
 ```json
 {
   "artifact_id": "550e8400-e29b-41d4-a716-446655440000",
@@ -211,10 +229,14 @@ Notificação enviada pelo Kombinat após concluir a publicação externa e a im
   "nodes_updated": ["obizero"]
 }
 ```
-* **Efeito no Gossnab:**
-  1. Marca o `StagingArtifact` como `purged`.
-  2. Registra o `Release` definitivo aplicando a cota de retenção (expurgando as mais antigas além das 5 estáveis / 10 dev).
-  3. Registra o `Deployment` no histórico de nós.
+* **Sucesso:** `200 OK`, corpo `OK` (texto puro).
+* **Erros (fail-fast — em caso de erro, nada é registrado e nenhum artefato é removido):**
+  * Campo desconhecido, campo obrigatório ausente ou tipo errado → `422` com mensagem nomeando o problema (ex.: ``unknown field `target_hosts` ``). A deserialização é estrita (`deny_unknown_fields` no serde, `additionalProperties: false` no OpenAPI): o formato legado do cliente antigo do Kombinat (`target_hosts`, sem `artifact_id`/`staging_purged`/`nodes_updated`) é rejeitado, não acomodado.
+  * JSON sintaticamente inválido → `400`.
+* **Efeito no Gossnab (somente no sucesso):**
+  1. Remove o `StagingArtifact` de `pending-cd` (em memória e no SQLite, quando há banco).
+  2. Registra o `DeploymentEvent` no histórico de deployments.
+* **Versionamento:** campo novo ou mudança de tipo exige revisão coordenada do contrato (provedor publica nova revisão do OpenAPI e o consumidor atualiza o snapshot no mesmo ciclo); não há compatibilidade silenciosa com formatos anteriores.
 
 ---
 
