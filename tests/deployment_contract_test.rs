@@ -187,6 +187,48 @@ async fn post_unknown_field_returns_explicit_error_and_keeps_pending() {
 }
 
 #[test]
+fn wrong_types_and_bad_uuid_are_rejected() {
+    // Fronteiras que mutantes de tipo afrouxado deixariam passar.
+    for (field, bad) in [
+        ("staging_purged", serde_json::json!("true")),
+        ("nodes_updated", serde_json::json!("obizero")),
+        ("artifact_id", serde_json::json!("nao-e-uuid")),
+        ("version", serde_json::json!(140)),
+    ] {
+        let mut value: serde_json::Value = serde_json::from_str(CANONICAL_JSON).unwrap();
+        value
+            .as_object_mut()
+            .unwrap()
+            .insert(field.to_string(), bad);
+        let res: Result<DeploymentEvent, _> = serde_json::from_value(value);
+        assert!(
+            res.is_err(),
+            "campo {field} com tipo errado deve ser rejeitado"
+        );
+    }
+}
+
+#[test]
+fn failure_status_and_empty_nodes_are_valid() {
+    // O outro valor canônico de status e a lista vazia de nós são válidos:
+    // o contrato registra o fato, não exige sucesso nem nó atualizado.
+    let json = r#"{
+        "artifact_id": "550e8400-e29b-41d4-a716-446655440000",
+        "app": "lauda",
+        "version": "1.4.0",
+        "channel": "dev",
+        "status": "failure",
+        "staging_purged": false,
+        "nodes_updated": []
+    }"#;
+    let event: DeploymentEvent =
+        serde_json::from_str(json).expect("status failure e nodes_updated vazio são válidos");
+    assert_eq!(event.status, "failure");
+    assert!(!event.staging_purged);
+    assert!(event.nodes_updated.is_empty());
+}
+
+#[test]
 fn openapi_documents_deployment_contract_with_errors() {
     let yaml = gossnab::openapi_yaml().expect("OpenAPI deve ser gerada");
     let doc: serde_yaml::Value = serde_yaml::from_str(&yaml).unwrap();
