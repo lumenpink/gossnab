@@ -100,11 +100,19 @@ pub struct NewArgs {
     #[arg(long = "no-hooks", default_value_t = false)]
     pub no_hooks: bool,
 
-    /// Executar Protocolo do Dia Zero remoto (criar repo na Gambi, origin SSH, Ticket #1, catálogo e webhook)
+    /// Forja do Dia Zero (host, ex.: gambi.2lp.in) — obrigatória; o gn new verifica nela o ticket de inauguração antes de qualquer ação (perguntada no terminal se ausente)
+    #[arg(long)]
+    pub forge: Option<String>,
+
+    /// Número do ticket de inauguração na forja (padrão: 1)
+    #[arg(long = "genesis-ticket", default_value_t = 1)]
+    pub genesis_ticket: u64,
+
+    /// Legado: o rito do Dia Zero é o comportamento padrão do gn new (não cria repo nem ticket; verifica os existentes)
     #[arg(long, default_value_t = false)]
     pub remote: bool,
 
-    /// Criar repositório remoto como privado (usado com --remote)
+    /// Legado, sem efeito: a visibilidade do repo é definida quando a operadora o cria na forja
     #[arg(long, default_value_t = false)]
     pub private: bool,
 }
@@ -512,6 +520,40 @@ pub enum TicketAction {
     },
 }
 
+/// Parâmetro obrigatório do Dia Zero (gossnab#92): usa o valor dado;
+/// se ausente e o stdin é um terminal, pergunta; se ausente fora do
+/// terminal, falha nomeando o parâmetro — nunca inventa um default
+/// para forja ou perfil.
+fn prompt_mandatory(value: Option<String>, flag: &str, prompt: &str) -> Result<String, String> {
+    use std::io::{IsTerminal, Write};
+    if let Some(v) = value {
+        let v = v.trim().to_string();
+        if !v.is_empty() {
+            return Ok(v);
+        }
+    }
+    if !std::io::stdin().is_terminal() {
+        return Err(format!(
+            "parâmetro obrigatório {} ausente e stdin não é um terminal — informe {} explicitamente",
+            flag, flag
+        ));
+    }
+    print!("{}", prompt);
+    let _ = std::io::stdout().flush();
+    let mut line = String::new();
+    std::io::stdin()
+        .read_line(&mut line)
+        .map_err(|e| format!("falha ao ler {} do terminal: {}", flag, e))?;
+    let v = line.trim().to_string();
+    if v.is_empty() {
+        return Err(format!(
+            "parâmetro obrigatório {} não pode ser vazio",
+            flag
+        ));
+    }
+    Ok(v)
+}
+
 pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let cli = Cli::parse();
     let root = cli
@@ -759,12 +801,36 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
         },
         Some(Commands::New(new_args)) => {
+            // Parâmetros obrigatórios do Dia Zero (gossnab#92): forja e
+            // norma/perfil são perguntados no terminal quando ausentes.
+            let forge = match prompt_mandatory(
+                new_args.forge,
+                "--forge",
+                "Forja do Dia Zero (host, ex.: gambi.2lp.in): ",
+            ) {
+                Ok(v) => Some(v),
+                Err(e) => {
+                    eprintln!("Erro no provisionamento: {}", e);
+                    std::process::exit(1);
+                }
+            };
+            let profile = match prompt_mandatory(
+                new_args.profile,
+                "--profile",
+                "Norma/perfil (ex.: lilya, kollontai ou URL base): ",
+            ) {
+                Ok(v) => Some(v),
+                Err(e) => {
+                    eprintln!("Erro no provisionamento: {}", e);
+                    std::process::exit(1);
+                }
+            };
             let opts = crate::scaffold::ScaffoldOptions {
                 name: new_args.name,
                 lang: new_args.lang,
                 license: new_args.license,
                 target_dir: new_args.dir,
-                profile_url: new_args.profile,
+                profile_url: profile,
                 profile_version: new_args.profile_version,
                 desc: new_args.desc,
                 site_type: new_args.site_type,
@@ -774,6 +840,8 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 remote: new_args.remote,
                 private: new_args.private,
                 server_url: cli.server.clone(),
+                forge_host: forge,
+                genesis_ticket: new_args.genesis_ticket,
             };
             if let Err(e) = crate::scaffold::cmd_new(&opts) {
                 eprintln!("Erro no provisionamento: {}", e);
