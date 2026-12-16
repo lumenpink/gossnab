@@ -26,7 +26,7 @@ fn token(name: &str, raw: &str, scopes: Vec<Scope>) -> ServiceToken {
     }
 }
 
-fn armed_app() -> axum::Router {
+fn armed_state() -> Arc<AppState> {
     let auth = AuthConfig {
         armed: true,
         proxy_secret: Some(PROXY_SECRET.to_string()),
@@ -37,11 +37,14 @@ fn armed_app() -> axum::Router {
         ],
         forgejo_webhook_secret: Some(FORGEJO_SECRET.to_string()),
     };
-    let state = Arc::new(AppState {
+    Arc::new(AppState {
         auth,
         ..Default::default()
-    });
-    gossnab::app_router_with_state(state)
+    })
+}
+
+fn armed_app() -> axum::Router {
+    gossnab::app_router_with_state(armed_state())
 }
 
 fn req(method: &str, uri: &str) -> Request<Body> {
@@ -82,7 +85,37 @@ async fn healthz_publico_sem_auth() {
 
 #[tokio::test]
 async fn app_update_publico_sem_auth() {
+    // Segmento público: a requisição sem credencial alcança o handler
+    // (nunca 401). Desde o #86, slug sem release registrada responde
+    // 404 explícito — nunca uma versão inventada com 200.
     let res = armed_app()
+        .oneshot(req("GET", "/api/v1/apps/lauda/update"))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn app_update_publico_com_release_sem_auth_200() {
+    // Com release registrada (#86), o segmento público devolve 200
+    // sem credencial, com os dados reais da release.
+    let state = armed_state();
+    state
+        .app_releases
+        .write()
+        .unwrap()
+        .push(gossnab::models::AppRelease {
+            app: "lauda".to_string(),
+            version: "2.0.0".to_string(),
+            channel: "stable".to_string(),
+            sha256: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef".to_string(),
+            download_url:
+                "https://gambi.2lp.in/api/packages/lumen/generic/lauda/2.0.0/lauda.tar.gz"
+                    .to_string(),
+            published_at: "2026-12-16T00:00:00Z".to_string(),
+        });
+    let app = gossnab::app_router_with_state(state);
+    let res = app
         .oneshot(req("GET", "/api/v1/apps/lauda/update"))
         .await
         .unwrap();
