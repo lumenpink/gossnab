@@ -900,8 +900,8 @@ fn load_app_releases(state: &AppState) -> Vec<AppRelease> {
 fn latest_release(releases: &[AppRelease], app: &str, channel: &str) -> Option<AppRelease> {
     releases
         .iter()
-        .filter(|r| r.app == app && r.channel == channel)
-        .last()
+        .rev()
+        .find(|r| r.app == app && r.channel == channel)
         .cloned()
 }
 
