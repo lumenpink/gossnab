@@ -142,10 +142,7 @@ fn day_zero_missing_ticket_aborts_creating_nothing() {
         "erro nomeado esperado: {}",
         err
     );
-    assert!(
-        !target.exists(),
-        "nada é criado quando o ticket não existe"
-    );
+    assert!(!target.exists(), "nada é criado quando o ticket não existe");
 }
 
 #[test]
@@ -192,7 +189,11 @@ fn day_zero_requires_forge_profile_and_valid_profile() {
     let mut no_profile = base_opts(dir.path().join("b"));
     no_profile.profile_url = None;
     let err = run_day_zero(&no_profile, &deps).expect_err("perfil é obrigatório");
-    assert!(err.contains("ERR_DAYZERO_PROFILE_REQUIRED"), "erro: {}", err);
+    assert!(
+        err.contains("ERR_DAYZERO_PROFILE_REQUIRED"),
+        "erro: {}",
+        err
+    );
     assert!(!dir.path().join("b").exists());
 
     let mut bad_profile = base_opts(dir.path().join("c"));

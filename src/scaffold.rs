@@ -628,7 +628,8 @@ pub fn configure_git_origin(root: &Path, ssh_url: &str) -> Result<(), String> {
 /// `cccp start`. Em produção são a forja real e o processo `cccp`;
 /// nos testes, falsas que gravam a ordem das chamadas.
 pub struct DayZeroDeps<'a> {
-    pub check_ticket: &'a dyn Fn(&crate::forges::RepoForgeInfo, u64) -> Result<crate::forges::ForgeIssue, String>,
+    pub check_ticket:
+        &'a dyn Fn(&crate::forges::RepoForgeInfo, u64) -> Result<crate::forges::ForgeIssue, String>,
     pub run_start: &'a dyn Fn(&Path, u64, &crate::forges::RepoForgeInfo) -> Result<(), String>,
 }
 
@@ -728,7 +729,10 @@ pub fn run_day_zero(opts: &ScaffoldOptions, deps: &DayZeroDeps) -> Result<PathBu
 
     // 6. Anatomia, sobre a branch que o start abriu.
     write_anatomy(&root, opts)?;
-    println!("  ✓ Anatomia mínima gravada conforme o perfil {}", profile_url);
+    println!(
+        "  ✓ Anatomia mínima gravada conforme o perfil {}",
+        profile_url
+    );
 
     // 7. Origin: o repo já existe na forja.
     let ssh_url = build_ssh_remote_url(forge_host, owner, &opts.name);
@@ -741,7 +745,11 @@ pub fn run_day_zero(opts: &ScaffoldOptions, deps: &DayZeroDeps) -> Result<PathBu
 /// Executor de produção do `cccp start` (contrato do cccp#209):
 /// falha do start é fatal para o rito, diferente dos pós-passos que
 /// só avisam.
-fn run_cccp_start(root: &Path, ticket: u64, info: &crate::forges::RepoForgeInfo) -> Result<(), String> {
+fn run_cccp_start(
+    root: &Path,
+    ticket: u64,
+    info: &crate::forges::RepoForgeInfo,
+) -> Result<(), String> {
     let repo_coord = format!("{}/{}", info.owner, info.repo);
     let ticket_str = ticket.to_string();
     let out = Command::new("cccp")

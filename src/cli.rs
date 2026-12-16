@@ -546,10 +546,7 @@ fn prompt_mandatory(value: Option<String>, flag: &str, prompt: &str) -> Result<S
         .map_err(|e| format!("falha ao ler {} do terminal: {}", flag, e))?;
     let v = line.trim().to_string();
     if v.is_empty() {
-        return Err(format!(
-            "parâmetro obrigatório {} não pode ser vazio",
-            flag
-        ));
+        return Err(format!("parâmetro obrigatório {} não pode ser vazio", flag));
     }
     Ok(v)
 }
