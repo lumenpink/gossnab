@@ -21,14 +21,22 @@ use tower::ServiceExt;
 #[test]
 fn geracao_de_token_tem_prefixo_goss_svc_e_hash_confere() {
     let value = gossnab::service_tokens::generate_service_token().expect("geração deve funcionar");
-    assert!(value.starts_with("goss_svc_"), "prefixo obrigatório: {}", value);
+    assert!(
+        value.starts_with("goss_svc_"),
+        "prefixo obrigatório: {}",
+        value
+    );
     assert_eq!(value.len(), "goss_svc_".len() + 64, "32 bytes em hex");
 
     let entry = gossnab::service_tokens::entry_for("blau", &value, &[Scope::Read]);
-    let parsed = AuthConfig::parse_service_tokens(&entry).expect("a entrada deve ser válida pro #83");
+    let parsed =
+        AuthConfig::parse_service_tokens(&entry).expect("a entrada deve ser válida pro #83");
     assert_eq!(parsed.len(), 1);
     assert_eq!(parsed[0].name, "blau");
-    assert_eq!(parsed[0].sha256_hex, gossnab::auth::hash_service_token(&value));
+    assert_eq!(
+        parsed[0].sha256_hex,
+        gossnab::auth::hash_service_token(&value)
+    );
     assert_eq!(parsed[0].scopes, vec![Scope::Read]);
 }
 
@@ -190,7 +198,11 @@ fn formatadores_do_cliente_mostram_o_essencial() {
     assert!(lista.contains("failed"), "lista: {}", lista);
 
     let detalhe = gossnab::server_reads::format_dispatch_detail(&dispatch("disp-1", "failed"));
-    assert!(detalhe.contains("linha de log do kn"), "detalhe: {}", detalhe);
+    assert!(
+        detalhe.contains("linha de log do kn"),
+        "detalhe: {}",
+        detalhe
+    );
 
     let fila = gossnab::server_reads::format_queue(&QueueResponse {
         active_jobs_count: 1,
@@ -255,8 +267,9 @@ fn fake_server(status: u16, body: &str) -> (String, std::thread::JoinHandle<Stri
 #[test]
 fn cliente_envia_bearer_e_interpreta_status() {
     let (base, handle) = fake_server(200, "[]");
-    let value = gossnab::server_reads::get_json(&base, "/api/v1/dispatches", Some("goss_svc_teste"))
-        .expect("200 deve decodificar");
+    let value =
+        gossnab::server_reads::get_json(&base, "/api/v1/dispatches", Some("goss_svc_teste"))
+            .expect("200 deve decodificar");
     assert!(value.is_array());
     let request = handle.join().unwrap();
     assert!(
@@ -318,11 +331,10 @@ fn cli_do_daemon_aceita_gestao_de_tokens() {
         "read",
     ])
     .is_ok());
-    assert!(gossnab::server_cli::DaemonCli::try_parse_from([
-        "gossnabd",
-        "list-service-tokens",
-    ])
-    .is_ok());
+    assert!(
+        gossnab::server_cli::DaemonCli::try_parse_from(["gossnabd", "list-service-tokens",])
+            .is_ok()
+    );
     assert!(gossnab::server_cli::DaemonCli::try_parse_from([
         "gossnabd",
         "revoke-service-token",

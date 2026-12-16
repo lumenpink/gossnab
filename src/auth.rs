@@ -341,6 +341,16 @@ fn unauthorized() -> Response {
         .expect("resposta 401 estática")
 }
 
+/// Linha de auditoria de um acesso com token de serviço (Ticket
+/// #84): só nome do token (ou `rejeitado`), método e rota — nunca o
+/// valor do token, o conteúdo da requisição ou a resposta.
+pub fn audit_line(token_name: Option<&str>, method: &str, path: &str) -> String {
+    match token_name {
+        Some(name) => format!("[AUDITORIA] token={} {} {}", name, method, path),
+        None => format!("[AUDITORIA] token=rejeitado {} {}", method, path),
+    }
+}
+
 /// Middleware de autenticação segmentada. Desarmado → passa tudo
 /// (comportamento histórico). Armado → aplica a matriz: público
 /// passa; webhook passa (o handler verifica o segredo); `read` e
@@ -388,6 +398,32 @@ pub async fn auth_middleware(
             .and_then(|t| config.authorize_token(t, Scope::Write))
             .is_some(),
     };
+    // Auditoria (Ticket #84): acesso autenticado por token de serviço
+    // e apresentação de Bearer rejeitada geram uma linha em stderr —
+    // nome do token, método e rota, nunca o valor.
+    let required_scope = match segment {
+        Segment::Read => Some(Scope::Read),
+        Segment::Admin => Some(Scope::Admin),
+        Segment::Deploy => Some(Scope::Write),
+        _ => None,
+    };
+    if let (Some(scope), Some(presented)) = (required_scope, config.bearer_token(headers)) {
+        match config.authorize_token(presented, scope) {
+            Some(token) => eprintln!(
+                "{}",
+                audit_line(
+                    Some(&token.name),
+                    request.method().as_str(),
+                    request.uri().path()
+                )
+            ),
+            None if !allowed => eprintln!(
+                "{}",
+                audit_line(None, request.method().as_str(), request.uri().path())
+            ),
+            _ => {}
+        }
+    }
     if allowed {
         next.run(request).await
     } else {

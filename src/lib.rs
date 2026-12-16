@@ -15,6 +15,8 @@ pub mod notifications;
 pub mod repo_top;
 pub mod scaffold;
 pub mod server_cli;
+pub mod server_reads;
+pub mod service_tokens;
 pub mod tickets;
 pub mod webhooks;
 
