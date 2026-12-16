@@ -15,9 +15,11 @@ const LOCAL_23H: i64 = 1_797_472_800; // 2026-12-16 23:00 local
 const LOCAL_0130: i64 = 1_797_481_800; // 2026-12-17 01:30 local
 const LOCAL_07H: i64 = 1_797_501_600; // 2026-12-17 07:00 local
 
+type RecordedRequest = (String, Vec<(String, String)>, String);
+
 #[derive(Default)]
 struct FakePoster {
-    requests: Mutex<Vec<(String, Vec<(String, String)>, String)>>,
+    requests: Mutex<Vec<RecordedRequest>>,
     fail_ntfy: bool,
 }
 
@@ -63,9 +65,15 @@ impl FakePoster {
 
 fn synthetic_config_map() -> BTreeMap<String, String> {
     BTreeMap::from([
-        ("GOSSNAB_NTFY_URL".to_string(), "https://ntfy.example".to_string()),
+        (
+            "GOSSNAB_NTFY_URL".to_string(),
+            "https://ntfy.example".to_string(),
+        ),
         ("GOSSNAB_NTFY_TOPIC".to_string(), "topico-teste".to_string()),
-        ("GOSSNAB_NTFY_TOKEN".to_string(), "token-sintetico".to_string()),
+        (
+            "GOSSNAB_NTFY_TOKEN".to_string(),
+            "token-sintetico".to_string(),
+        ),
         (
             "GOSSNAB_TELEGRAM_TOKEN".to_string(),
             "token-sintetico".to_string(),
@@ -78,10 +86,7 @@ fn synthetic_config_map() -> BTreeMap<String, String> {
     ])
 }
 
-fn notifier_with(
-    poster: &Arc<FakePoster>,
-    extra: &[(&str, &str)],
-) -> Notifier {
+fn notifier_with(poster: &Arc<FakePoster>, extra: &[(&str, &str)]) -> Notifier {
     let mut map = synthetic_config_map();
     for (k, v) in extra {
         map.insert(k.to_string(), v.to_string());
@@ -205,7 +210,10 @@ fn one_channel_failure_does_not_block_the_other() {
     );
     let results = notifier.notify(&event, LOCAL_NOON);
     assert_eq!(results.len(), 2);
-    let ntfy = results.iter().find(|(k, _)| *k == ChannelKind::Ntfy).unwrap();
+    let ntfy = results
+        .iter()
+        .find(|(k, _)| *k == ChannelKind::Ntfy)
+        .unwrap();
     let telegram = results
         .iter()
         .find(|(k, _)| *k == ChannelKind::Telegram)
@@ -291,7 +299,13 @@ fn silence_window_crossing_midnight() {
 #[test]
 fn config_defaults_match_the_house_policy() {
     let cfg = NotificationConfig::from_map(&BTreeMap::new());
-    assert_eq!(cfg.silence, SilenceWindow { start_min: 22 * 60, end_min: 6 * 60 });
+    assert_eq!(
+        cfg.silence,
+        SilenceWindow {
+            start_min: 22 * 60,
+            end_min: 6 * 60
+        }
+    );
     assert_eq!(cfg.utc_offset_min, -180);
     assert!(!cfg.notify_external_success);
     assert!(cfg.public_url.is_none());

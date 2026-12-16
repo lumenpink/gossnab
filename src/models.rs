@@ -322,6 +322,9 @@ pub struct CatalogResponse {
 #[derive(Default)]
 pub struct AppState {
     pub db: Option<std::sync::Arc<crate::db::Database>>,
+    /// Notificador de despacho (Ticket #85): desligado por padrão;
+    /// o daemon o monta a partir do ambiente.
+    pub notifier: std::sync::Arc<crate::notifications::Notifier>,
     pub active_jobs: std::sync::RwLock<HashMap<String, QueueItem>>,
     pub staging_artifacts: std::sync::RwLock<Vec<StagingArtifact>>,
     pub deployments: std::sync::RwLock<Vec<DeploymentEvent>>,

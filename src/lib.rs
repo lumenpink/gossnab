@@ -10,6 +10,7 @@ pub mod forges;
 pub mod github_webhook;
 pub mod hooks;
 pub mod models;
+pub mod notifications;
 pub mod repo_top;
 pub mod scaffold;
 pub mod server_cli;
@@ -786,6 +787,20 @@ pub fn reap_orphan_dispatches(state: &AppState, max_age: Option<std::time::Durat
     let cutoff = max_age.map(|age| {
         (chrono::Utc::now() - chrono::Duration::from_std(age).unwrap_or_default()).to_rfc3339()
     });
+    // Ticket #85: identifica os presos antes do recolhimento para
+    // notificar um a um (dedup por dispatch_id no notificador).
+    let stuck: Vec<DispatchRecord> = db
+        .list_dispatches(None, None, None, 500)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|d| {
+            (d.status == "pending" || d.status == "running")
+                && match cutoff.as_deref() {
+                    Some(cut) => d.updated_at.as_str() < cut,
+                    None => true,
+                }
+        })
+        .collect();
     match db.reap_orphan_dispatches(cutoff.as_deref()) {
         Ok(n) => {
             if n > 0 {
@@ -793,6 +808,19 @@ pub fn reap_orphan_dispatches(state: &AppState, max_age: Option<std::time::Durat
                     "★ [REAPER] {} dispatch(es) órfão(s) recolhido(s) como failed",
                     n
                 );
+                let now = chrono::Utc::now().timestamp();
+                for rec in &stuck {
+                    let event = crate::notifications::NotificationEvent::dispatch_stuck(
+                        rec,
+                        state.notifier.detail_url(&rec.id).as_deref(),
+                        now,
+                    );
+                    for (kind, result) in state.notifier.notify(&event, now) {
+                        if let Err(e) = result {
+                            eprintln!("★ [NOTIFICAÇÕES] falha ao notificar via {:?}: {}", kind, e);
+                        }
+                    }
+                }
             }
             n
         }
@@ -1057,6 +1085,12 @@ pub fn enqueue_and_spawn_kn(
 
     let id_task = dispatch_id.clone();
     let db_task = state.db.clone();
+    // Ticket #85: a transição final observada aqui é o ponto de
+    // disparo das notificações de despacho.
+    let notifier_task = state.notifier.clone();
+    let app_task = app.to_string();
+    let version_task = version.to_string();
+    let kind_task = kind.to_string();
 
     tokio::spawn(async move {
         if let Some(ref db) = db_task {
@@ -1090,6 +1124,20 @@ pub fn enqueue_and_spawn_kn(
                             Some(duration_ms),
                         );
                     }
+                    let rec = DispatchRecord {
+                        id: id_task.clone(),
+                        app: app_task.clone(),
+                        version: version_task.clone(),
+                        kind: kind_task.clone(),
+                        status: "success".to_string(),
+                        ..Default::default()
+                    };
+                    let event = crate::notifications::NotificationEvent::dispatch_succeeded(
+                        &rec,
+                        kind_task == "cd",
+                        chrono::Utc::now().timestamp(),
+                    );
+                    crate::notifications::notify_async(notifier_task.clone(), event).await;
                 } else {
                     let err_raw = if stderr.trim().is_empty() {
                         if stdout.trim().is_empty() {
@@ -1113,6 +1161,21 @@ pub fn enqueue_and_spawn_kn(
                             Some(duration_ms),
                         );
                     }
+                    let rec = DispatchRecord {
+                        id: id_task.clone(),
+                        app: app_task.clone(),
+                        version: version_task.clone(),
+                        kind: kind_task.clone(),
+                        status: "failed".to_string(),
+                        error_message: Some(clean_err),
+                        ..Default::default()
+                    };
+                    let event = crate::notifications::NotificationEvent::dispatch_failed(
+                        &rec,
+                        notifier_task.detail_url(&id_task).as_deref(),
+                        chrono::Utc::now().timestamp(),
+                    );
+                    crate::notifications::notify_async(notifier_task.clone(), event).await;
                 }
             }
             Err(e) => {
@@ -1127,6 +1190,21 @@ pub fn enqueue_and_spawn_kn(
                         Some(duration_ms),
                     );
                 }
+                let rec = DispatchRecord {
+                    id: id_task.clone(),
+                    app: app_task.clone(),
+                    version: version_task.clone(),
+                    kind: kind_task.clone(),
+                    status: "failed".to_string(),
+                    error_message: Some(err),
+                    ..Default::default()
+                };
+                let event = crate::notifications::NotificationEvent::dispatch_failed(
+                    &rec,
+                    notifier_task.detail_url(&id_task).as_deref(),
+                    chrono::Utc::now().timestamp(),
+                );
+                crate::notifications::notify_async(notifier_task.clone(), event).await;
             }
         }
     });

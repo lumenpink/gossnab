@@ -144,7 +144,23 @@ pub fn reconcile_forge_packages(
     owner: &str,
 ) -> Result<ConvergenceReport, String> {
     let client = ForgeClient::new();
-    let packages = client.fetch_packages(host, owner, 100)?;
+    // Ticket #85: erro do ciclo de reconciliação é evento notificável.
+    let packages = match client.fetch_packages(host, owner, 100) {
+        Ok(packages) => packages,
+        Err(e) => {
+            let now = chrono::Utc::now().timestamp();
+            let event = crate::notifications::NotificationEvent::reconcile_cycle_error(&e, now);
+            for (kind, result) in state.notifier.notify(&event, now) {
+                if let Err(err) = result {
+                    eprintln!(
+                        "★ [NOTIFICAÇÕES] falha ao notificar via {:?}: {}",
+                        kind, err
+                    );
+                }
+            }
+            return Err(e);
+        }
+    };
 
     let existing_dispatches = if let Some(ref db) = state.db {
         db.list_dispatches(None, None, None, 500)
@@ -152,6 +168,55 @@ pub fn reconcile_forge_packages(
     } else {
         Vec::new()
     };
+
+    // Ticket #85: pacote que atingiu o teto de 3 falhas (a mesma
+    // regra de `filter_eligible_packages_to_reconcile`) gera um único
+    // evento de falha repetida por (app, versão) — dedup no notificador.
+    {
+        let mut fail_counts: std::collections::HashMap<(&str, &str), usize> =
+            std::collections::HashMap::new();
+        for d in &existing_dispatches {
+            if d.status == "failed" {
+                *fail_counts
+                    .entry((d.app.as_str(), d.version.as_str()))
+                    .or_insert(0) += 1;
+            }
+        }
+        let mut notified: HashSet<(&str, &str)> = HashSet::new();
+        for pkg in &packages {
+            if is_ignored_package_artifact(&pkg.name, &pkg.pkg_type, &pkg.version) {
+                continue;
+            }
+            let failures = fail_counts
+                .get(&(pkg.name.as_str(), pkg.version.as_str()))
+                .copied()
+                .unwrap_or(0);
+            if failures < 3 || !notified.insert((pkg.name.as_str(), pkg.version.as_str())) {
+                continue;
+            }
+            let already_successful = existing_dispatches
+                .iter()
+                .any(|d| d.app == pkg.name && d.version == pkg.version && d.status == "success");
+            if already_successful {
+                continue;
+            }
+            let now = chrono::Utc::now().timestamp();
+            let event = crate::notifications::NotificationEvent::repeated_failure(
+                &pkg.name,
+                &pkg.version,
+                failures,
+                now,
+            );
+            for (kind, result) in state.notifier.notify(&event, now) {
+                if let Err(err) = result {
+                    eprintln!(
+                        "★ [NOTIFICAÇÕES] falha ao notificar via {:?}: {}",
+                        kind, err
+                    );
+                }
+            }
+        }
+    }
 
     let eligible = filter_eligible_packages_to_reconcile(&packages, &existing_dispatches);
     let mut dispatches_enqueued = 0;
