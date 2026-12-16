@@ -321,6 +321,9 @@ pub struct CatalogResponse {
 
 #[derive(Default)]
 pub struct AppState {
+    /// Autenticação de entrada segmentada (Ticket #83); `Default` é
+    /// desarmada, o daemon arma via `AuthConfig::from_env`.
+    pub auth: crate::auth::AuthConfig,
     pub db: Option<std::sync::Arc<crate::db::Database>>,
     pub active_jobs: std::sync::RwLock<HashMap<String, QueueItem>>,
     pub staging_artifacts: std::sync::RwLock<Vec<StagingArtifact>>,

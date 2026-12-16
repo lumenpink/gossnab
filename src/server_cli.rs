@@ -40,7 +40,21 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 addr
             );
             let listener = tokio::net::TcpListener::bind(&addr).await?;
+            // Autenticação segmentada (Ticket #83): configuração
+            // parcial é erro fatal (ERR_AUTH_CONFIG); nenhuma variável
+            // mantém o comportamento histórico, com aviso ruidoso.
+            let auth = crate::auth::AuthConfig::from_env()
+                .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
+            if auth.armed {
+                println!("★ [GOSSNABD] Autenticação de entrada segmentada ARMADA");
+            } else {
+                eprintln!(
+                    "★ [GOSSNABD] AVISO: autenticação de entrada DESARMADA \
+                     (nenhuma variável GOSSNAB_*_SECRET/GOSSNAB_SERVICE_TOKENS definida)"
+                );
+            }
             let state = std::sync::Arc::new(crate::models::AppState {
+                auth,
                 db: crate::db::Database::open(&crate::db::default_db_path())
                     .ok()
                     .map(std::sync::Arc::new),

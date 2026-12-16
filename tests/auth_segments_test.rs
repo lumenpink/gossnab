@@ -228,7 +228,7 @@ async fn reconcile_sem_credencial_401() {
 
 fn deployment_body() -> Body {
     Body::from(
-        r#"{"artifact_id":"a1","app":"lauda","version":"1.0.0","channel":"stable","status":"success","staging_purged":true,"nodes_updated":[]}"#,
+        r#"{"artifact_id":"550e8400-e29b-41d4-a716-446655440000","app":"lauda","version":"1.0.0","channel":"stable","status":"success","staging_purged":true,"nodes_updated":[]}"#,
     )
 }
 
