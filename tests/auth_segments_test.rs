@@ -310,7 +310,8 @@ async fn webhook_forgejo_sem_segredo_401() {
 
 #[tokio::test]
 async fn webhook_forgejo_segredo_errado_401() {
-    let bad = gossnab::github_webhook::hmac_sha256_hex("segredo-errado", forgejo_payload().as_bytes());
+    let bad =
+        gossnab::github_webhook::hmac_sha256_hex("segredo-errado", forgejo_payload().as_bytes());
     let res = armed_app().oneshot(forgejo_req(Some(bad))).await.unwrap();
     assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
 }
@@ -344,7 +345,10 @@ async fn head_de_rota_get_segue_o_segmento_read() {
         .unwrap();
     assert_eq!(res.status(), StatusCode::OK);
 
-    let res = armed_app().oneshot(req("HEAD", "/api/v1/queue")).await.unwrap();
+    let res = armed_app()
+        .oneshot(req("HEAD", "/api/v1/queue"))
+        .await
+        .unwrap();
     assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
 }
 
@@ -397,7 +401,10 @@ async fn swagger_e_openapi_sao_segmento_read() {
     assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
 
     let res = armed_app()
-        .oneshot(with_bearer(req("GET", "/api/v1/openapi.yaml"), READER_TOKEN))
+        .oneshot(with_bearer(
+            req("GET", "/api/v1/openapi.yaml"),
+            READER_TOKEN,
+        ))
         .await
         .unwrap();
     assert_eq!(res.status(), StatusCode::OK);

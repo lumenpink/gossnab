@@ -180,10 +180,7 @@ impl AuthConfig {
             }
             let name = parts[0].trim();
             let hash = parts[1].trim().to_ascii_lowercase();
-            if name.is_empty()
-                || hash.len() != 64
-                || !hash.chars().all(|c| c.is_ascii_hexdigit())
-            {
+            if name.is_empty() || hash.len() != 64 || !hash.chars().all(|c| c.is_ascii_hexdigit()) {
                 return Err(format!(
                     "ERR_AUTH_CONFIG: entrada de token com nome ou hash inválido: '{}'",
                     entry
@@ -203,10 +200,7 @@ impl AuthConfig {
                 }
             }
             if scopes.is_empty() {
-                return Err(format!(
-                    "ERR_AUTH_CONFIG: token '{}' sem escopos",
-                    name
-                ));
+                return Err(format!("ERR_AUTH_CONFIG: token '{}' sem escopos", name));
             }
             tokens.push(ServiceToken {
                 name: name.to_string(),
@@ -224,12 +218,10 @@ impl AuthConfig {
             return None;
         }
         let presented_hash = hash_service_token(presented);
-        self.service_tokens
-            .iter()
-            .find(|t| {
-                constant_time_eq(t.sha256_hex.as_bytes(), presented_hash.as_bytes())
-                    && t.grants(required)
-            })
+        self.service_tokens.iter().find(|t| {
+            constant_time_eq(t.sha256_hex.as_bytes(), presented_hash.as_bytes())
+                && t.grants(required)
+        })
     }
 
     /// A requisição veio do proxy confiável? Exige o segredo do proxy
