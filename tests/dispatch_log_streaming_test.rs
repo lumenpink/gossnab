@@ -89,6 +89,62 @@ fn test_dispatch_log_max_bytes_config() {
     std::env::remove_var("GOSSNAB_DISPATCH_LOG_MAX_BYTES");
 }
 
+#[test]
+fn test_log_capture_exatamente_no_teto_nao_corta() {
+    let mut cap = gossnab::DispatchLogCapture::new(10);
+    cap.push_stdout("0123456789");
+    assert_eq!(cap.dropped_bytes(), 0);
+    assert_eq!(cap.render(), "0123456789");
+}
+
+#[test]
+fn test_log_capture_descarte_acumula_entre_trechos() {
+    let mut cap = gossnab::DispatchLogCapture::new(10);
+    cap.push_stdout("0123456789ABCDE");
+    let first = cap.dropped_bytes();
+    assert_eq!(first, 5);
+    cap.push_stdout("FGHIJKLMNOP");
+    assert!(cap.dropped_bytes() > first, "descarte deve acumular");
+    assert_eq!(cap.stdout_text().len(), 10);
+    assert!(cap.stdout_text().ends_with('P'));
+}
+
+#[test]
+fn test_log_capture_corte_respeita_fronteira_utf8() {
+    // 'é' ocupa 2 bytes: o corte nunca parte um caractere.
+    let mut cap = gossnab::DispatchLogCapture::new(5);
+    cap.push_stdout("éééé");
+    assert!(cap.dropped_bytes() > 0);
+    let body = cap.render();
+    assert!(
+        body.chars().all(|c| c != '\u{fffd}'),
+        "sem caractere partido"
+    );
+    assert!(cap.stdout_text().chars().all(|c| c == 'é'));
+    assert!(cap.stdout_text().len() <= 5);
+}
+
+#[tokio::test]
+async fn test_processo_falho_expõe_codigo_e_stderr() {
+    let tmp = NamedTempFile::new().unwrap();
+    let db = Arc::new(Database::open(tmp.path()).unwrap());
+    make_running_dispatch(&db, "disp-stream-3");
+    let outcome = gossnab::capture_process_output(
+        &Some(db.clone()),
+        "disp-stream-3",
+        sh_cmd("echo saida; echo erro-grave >&2; exit 3"),
+        1024,
+    )
+    .await
+    .expect("captura do processo");
+    assert!(!outcome.success);
+    assert_eq!(outcome.code, Some(3));
+    assert!(outcome.stderr.contains("erro-grave"));
+    assert!(outcome.log.contains("saida"));
+    assert!(outcome.log.contains("--- stderr ---"));
+    assert!(outcome.log.contains("erro-grave"));
+}
+
 #[tokio::test]
 async fn test_log_parcial_visivel_na_api_antes_do_fim() {
     let tmp = NamedTempFile::new().unwrap();
