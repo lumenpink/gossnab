@@ -50,8 +50,15 @@ fn test_log_capture_trunca_com_marcador_e_total_descartado() {
     );
     // Conteúdo (sem o marcador) respeita o teto e mantém o rabo do fluxo.
     let body = rendered.split('\n').nth(1).unwrap_or("");
-    assert!(body.len() <= 32, "corpo acima do teto: {} bytes", body.len());
-    assert!(rendered.ends_with('9'), "mantém os últimos bytes: {rendered}");
+    assert!(
+        body.len() <= 32,
+        "corpo acima do teto: {} bytes",
+        body.len()
+    );
+    assert!(
+        rendered.ends_with('9'),
+        "mantém os últimos bytes: {rendered}"
+    );
 }
 
 #[test]
@@ -162,14 +169,10 @@ async fn test_fluxo_acima_do_teto_trunca_sinaliza_e_redige_segredo() {
     // ~2 KiB de enchimento e, no rabo (que sobrevive ao corte), um segredo
     // sintético que precisa sair redigido pela sanitização por trecho.
     let script = "i=0; while [ $i -lt 60 ]; do echo 'linha de enchimento do kombinaat numero xxxxxxxxxxxxxxxxxxxx'; i=$((i+1)); done; echo 'TOKEN=segredo-sintetico-87'";
-    let outcome = gossnab::capture_process_output(
-        &Some(db.clone()),
-        "disp-stream-2",
-        sh_cmd(script),
-        256,
-    )
-    .await
-    .expect("captura do processo");
+    let outcome =
+        gossnab::capture_process_output(&Some(db.clone()), "disp-stream-2", sh_cmd(script), 256)
+            .await
+            .expect("captura do processo");
 
     assert!(outcome.success);
     assert!(
