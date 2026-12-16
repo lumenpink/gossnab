@@ -177,6 +177,14 @@ A Gambi é um servidor fraco que roda quase tudo (~40 projetos); a reconciliaç�
 * Artefatos de staging (`staging_artifacts`) e deployments (`deployments`) são persistidos em SQLite: `GET /api/v1/artifacts/pending-cd` e o registro de `POST /api/v1/events/deployment` leem e escrevem no banco quando ele existe, e restart do `gossnabd` não perde pendência de CD nem histórico de deployments. Sem banco, a memória segue como fallback.
 * Dispatches não sobrevivem ao processo que os executa: na subida do daemon, todo dispatch `pending`/`running` é recolhido como órfão (`failed`, erro `órfão por restart/interrupção`), e um reaper periódico recolhe os que ultrapassam a idade máxima configurável (`GOSSNAB_ORPHAN_MAX_AGE_SECS`, padrão 1800s). Cada recolhimento é contado e registrado em log — nada de `running` eterno silencioso.
 
+#### 5.7 Log do dispatch: flush parcial, teto e truncamento sinalizado (Ticket #87)
+
+* O Kombinat (`kn`) não tem log próprio: a stdout/stderr dele é capturada pelo Gossnab em fluxo (streaming), não mais só ao fim do processo via `Command::output()`. Cada trecho lido é sanitizado com `sanitize_log_output` antes de persistir — segredo que aparece no fluxo sai redigido (`[REDACTED]`) também no log parcial.
+* Trechos são gravados em `dispatches.log_output` periodicamente durante a execução (flush a cada trecho, com coalescência mínima de 100 ms entre gravações). Como `GET /api/v1/dispatches/{id}` lê do banco, um dispatch `running` devolve o log parcial já capturado, sem esperar o processo terminar.
+* Teto por dispatch: o log guardado mantém os **últimos N bytes** do fluxo combinado (stdout, depois stderr separada por `--- stderr ---`), com N configurável pela variável de ambiente `GOSSNAB_DISPATCH_LOG_MAX_BYTES` (padrão 65536 = 64 KiB; valor inválido ou zero volta ao padrão). O corte respeita fronteira de caractere UTF-8.
+* Corte nunca é silencioso: quando bytes são descartados, o log persistido começa com o marcador `[log truncado: X bytes descartados]`, onde X é o total acumulado de bytes descartados naquele dispatch. O marcador é metadado e não conta no teto.
+* Ao fim do processo, o resultado (`success`/`failed`, duração e mensagem de erro derivada de stderr/stdout) é gravado como antes, com o log final já truncado e sinalizado quando aplicável.
+
 ---
 
 ### 6. Contratos de API para a CD (Kombinat)
