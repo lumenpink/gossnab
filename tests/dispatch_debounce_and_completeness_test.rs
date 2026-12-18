@@ -243,27 +243,75 @@ fn test_deliverable_files_follow_kombinat_rule() {
 }
 
 #[test]
-fn test_delivery_completeness_requires_every_file() {
+fn test_banca_platform_mapping_mirrors_kombinat() {
+    use gossnab::convergence::banca_platform_for_file;
+    assert_eq!(banca_platform_for_file("app-1.0-linux-amd64"), "linux-amd64");
+    assert_eq!(
+        banca_platform_for_file("app-1.0-linux-amd64.tar.gz"),
+        "linux-amd64"
+    );
+    assert_eq!(banca_platform_for_file("app-1.0-linux-arm64"), "linux-arm64");
+    assert_eq!(
+        banca_platform_for_file("app-1.0-linux-aarch64.tar.gz"),
+        "linux-arm64"
+    );
+    assert_eq!(
+        banca_platform_for_file("app-1.0-windows-amd64"),
+        "windows-amd64"
+    );
+    assert_eq!(
+        banca_platform_for_file("app-1.0-windows-amd64.zip"),
+        "windows-amd64"
+    );
+    assert_eq!(banca_platform_for_file("app-1.0.exe"), "windows-amd64");
+}
+
+#[test]
+fn test_delivery_completeness_is_platform_coverage() {
+    // O catálogo da Banca guarda UMA entrada por (app, versão,
+    // plataforma) — upsert do Kombinat: ao entregar o binário puro e
+    // o pacote da mesma plataforma, a segunda entrada substitui a
+    // primeira. A completude, portanto, é cobertura de plataformas:
+    // toda plataforma dos arquivos entregáveis precisa ter entrada.
     let expected: Vec<String> = [
-        "a-linux-amd64.tar.gz",
-        "a-linux-arm64.tar.gz",
-        "a-windows-amd64.zip",
+        "tatupeba-0.1.0-dev.88-linux-amd64",
+        "tatupeba-0.1.0-dev.88-linux-amd64.tar.gz",
+        "tatupeba-0.1.0-dev.88-linux-arm64",
+        "tatupeba-0.1.0-dev.88-linux-arm64.tar.gz",
+        "tatupeba-0.1.0-dev.88-windows-amd64",
+        "tatupeba-0.1.0-dev.88-windows-amd64.zip",
     ]
     .iter()
     .map(|s| s.to_string())
     .collect();
 
-    // Caso real do bug: só o primeiro arquivo chegou ao catálogo.
-    let partial: HashSet<String> = ["a-linux-amd64.tar.gz"]
-        .iter()
-        .map(|s| s.to_string())
-        .collect();
+    // Caso real do bug original: só a plataforma linux-amd64 chegou
+    // ao catálogo (1 de 3) — entrega parcial, não completa.
+    let partial: HashSet<String> = ["linux-amd64"].iter().map(|s| s.to_string()).collect();
     assert!(!gossnab::convergence::is_delivery_complete(
         &expected, &partial
     ));
 
-    let full: HashSet<String> = expected.iter().cloned().collect();
-    assert!(gossnab::convergence::is_delivery_complete(&expected, &full));
+    // Entrega completa real: o catálogo tem exatamente 3 entradas
+    // (os pacotes, um por plataforma) — os binários puros dividem a
+    // plataforma com os pacotes e não geram entradas próprias.
+    let full: HashSet<String> = ["linux-amd64", "linux-arm64", "windows-amd64"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    assert!(gossnab::convergence::is_delivery_complete(
+        &expected, &full
+    ));
+
+    // Plataforma faltando no meio também é parcial.
+    let missing_one: HashSet<String> = ["linux-amd64", "windows-amd64"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    assert!(!gossnab::convergence::is_delivery_complete(
+        &expected,
+        &missing_one
+    ));
 
     // Sem lista esperada não há prova de completude.
     assert!(!gossnab::convergence::is_delivery_complete(&[], &full));
