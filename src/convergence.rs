@@ -23,11 +23,55 @@ pub fn is_ignored_package_artifact(name: &str, pkg_type: &str, version: &str) ->
         || name.ends_with("-static")
 }
 
+/// Arquivos de um pacote que o Kombinat de fato entrega à Banca
+/// (Ticket #103): a mesma regra de `deliver_binaries_from_gambi` —
+/// fora `*.apk`, `site.tar.gz`, `book.tar.gz` e `dist.tar.gz`. É esta
+/// lista que a prova de completude exige no catálogo da Banca.
+pub fn deliverable_package_files(files: &[String]) -> Vec<String> {
+    files
+        .iter()
+        .filter(|f| {
+            !f.ends_with(".apk")
+                && f.as_str() != "site.tar.gz"
+                && f.as_str() != "book.tar.gz"
+                && f.as_str() != "dist.tar.gz"
+        })
+        .cloned()
+        .collect()
+}
+
+/// Prova de completude de uma entrega (Ticket #103): `true` só se a
+/// lista esperada é não-vazia e **todo** arquivo esperado consta como
+/// entregue. Lista esperada vazia é `false` — sem prova, não há
+/// completude.
+pub fn is_delivery_complete(expected: &[String], delivered: &HashSet<String>) -> bool {
+    !expected.is_empty() && expected.iter().all(|f| delivered.contains(f))
+}
+
 /// Filtra pacotes que ainda não possuem execução com sucesso no histórico de dispatches,
 /// ignorando nightlies superadas por builds mais novos e versões com >= 3 falhas.
 pub fn filter_eligible_packages_to_reconcile<'a>(
     packages: &'a [ForgePackageItem],
     existing_dispatches: &[DispatchRecord],
+) -> Vec<&'a ForgePackageItem> {
+    filter_eligible_packages_to_reconcile_with_completeness(
+        packages,
+        existing_dispatches,
+        &std::collections::HashMap::new(),
+    )
+}
+
+/// Como [`filter_eligible_packages_to_reconcile`], mas com a prova de
+/// completude do Ticket #103: um dispatch `success` só conta como
+/// entrega completa para o pacote `(app, versão)` cuja entrada em
+/// `completeness` é `Some(true)`. Entrada `Some(false)` (catálogo da
+/// Banca sem todos os arquivos do pacote) devolve o pacote à
+/// elegibilidade; chave ausente (pacote não verificado) preserva o
+/// comportamento anterior, em que o sucesso basta.
+pub fn filter_eligible_packages_to_reconcile_with_completeness<'a>(
+    packages: &'a [ForgePackageItem],
+    existing_dispatches: &[DispatchRecord],
+    completeness: &std::collections::HashMap<(String, String), bool>,
 ) -> Vec<&'a ForgePackageItem> {
     let mut latest_nightly_id: BTreeMap<&str, u64> = BTreeMap::new();
     for pkg in packages {
@@ -61,10 +105,18 @@ pub fn filter_eligible_packages_to_reconcile<'a>(
                 return false;
             }
 
-            // Verifica se já existe um dispatch bem-sucedido para esse pacote e versão
-            let already_successful = existing_dispatches
-                .iter()
-                .any(|d| d.app == pkg.name && d.version == pkg.version && d.status == "success");
+            // Verifica se já existe um dispatch bem-sucedido para esse pacote e versão.
+            // Ticket #103: sucesso provado incompleto no catálogo da
+            // Banca não conta como entrega completa.
+            let already_successful = existing_dispatches.iter().any(|d| {
+                d.app == pkg.name
+                    && d.version == pkg.version
+                    && d.status == "success"
+                    && completeness
+                        .get(&(pkg.name.clone(), pkg.version.clone()))
+                        .copied()
+                        .unwrap_or(true)
+            });
             if already_successful {
                 return false;
             }
@@ -162,6 +214,74 @@ pub fn reconcile_forge_packages(
         Vec::new()
     };
 
+    // Ticket #103: prova de completude. Para cada pacote `generic` que
+    // já tenha dispatch `success`, confere se o catálogo da Banca tem
+    // todos os arquivos entregáveis do pacote (lista da forja). Sem a
+    // prova, sucesso parcial eternizava a entrega incompleta. Erro de
+    // rede numa verificação deixa o pacote fora do mapa (sem
+    // re-despacho por chute) e é registrado nos erros do relatório; o
+    // catálogo é buscado no máximo uma vez por ciclo.
+    let catalog_url = std::env::var("GOSSNAB_BANCA_CATALOG_URL")
+        .unwrap_or_else(|_| "https://bucket.2lp.in/downloads/catalog.json".to_string());
+    let mut completeness: std::collections::HashMap<(String, String), bool> =
+        std::collections::HashMap::new();
+    let mut completeness_errors: Vec<String> = Vec::new();
+    {
+        let mut catalog_result: Option<Result<Vec<crate::forges::BancaCatalogEntry>, String>> =
+            None;
+        for pkg in &packages {
+            if is_ignored_package_artifact(&pkg.name, &pkg.pkg_type, &pkg.version)
+                || !pkg.pkg_type.eq_ignore_ascii_case("generic")
+            {
+                continue;
+            }
+            let has_success = existing_dispatches
+                .iter()
+                .any(|d| d.app == pkg.name && d.version == pkg.version && d.status == "success");
+            if !has_success {
+                continue;
+            }
+            let key = (pkg.name.clone(), pkg.version.clone());
+            if completeness.contains_key(&key) {
+                continue;
+            }
+            if catalog_result.is_none() {
+                catalog_result = Some(client.fetch_banca_catalog(&catalog_url));
+            }
+            let entries = match catalog_result.as_ref().unwrap() {
+                Ok(entries) => entries,
+                Err(e) => {
+                    if !completeness_errors.contains(e) {
+                        completeness_errors.push(e.clone());
+                    }
+                    continue;
+                }
+            };
+            match client.fetch_package_files(host, owner, &pkg.pkg_type, &pkg.name, &pkg.version) {
+                Ok(files) => {
+                    let expected = deliverable_package_files(&files);
+                    let delivered: HashSet<String> = entries
+                        .iter()
+                        .filter(|e| e.app == pkg.name && e.version == pkg.version)
+                        .map(|e| e.file_name.clone())
+                        .collect();
+                    let complete = is_delivery_complete(&expected, &delivered);
+                    if !complete {
+                        eprintln!(
+                            "★ [CONVERGÊNCIA] entrega parcial detectada: {} @ {} — dispatch success não conta como completo ({} de {} arquivos no catálogo), pacote elegível a re-despacho",
+                            pkg.name,
+                            pkg.version,
+                            delivered.len(),
+                            expected.len()
+                        );
+                    }
+                    completeness.insert(key, complete);
+                }
+                Err(e) => completeness_errors.push(e),
+            }
+        }
+    }
+
     // Ticket #85: pacote que atingiu o teto de 3 falhas (a mesma
     // regra de `filter_eligible_packages_to_reconcile`) gera um único
     // evento de falha repetida por (app, versão) — dedup no notificador.
@@ -187,9 +307,15 @@ pub fn reconcile_forge_packages(
             if failures < 3 || !notified.insert((pkg.name.as_str(), pkg.version.as_str())) {
                 continue;
             }
+            // Ticket #103: sucesso provado incompleto não abafa o
+            // aviso de falha repetida.
             let already_successful = existing_dispatches
                 .iter()
-                .any(|d| d.app == pkg.name && d.version == pkg.version && d.status == "success");
+                .any(|d| d.app == pkg.name && d.version == pkg.version && d.status == "success")
+                && completeness
+                    .get(&(pkg.name.clone(), pkg.version.clone()))
+                    .copied()
+                    .unwrap_or(true);
             if already_successful {
                 continue;
             }
@@ -204,9 +330,14 @@ pub fn reconcile_forge_packages(
         }
     }
 
-    let eligible = filter_eligible_packages_to_reconcile(&packages, &existing_dispatches);
+    let eligible = filter_eligible_packages_to_reconcile_with_completeness(
+        &packages,
+        &existing_dispatches,
+        &completeness,
+    );
     let mut dispatches_enqueued = 0;
     let mut errors = Vec::new();
+    errors.extend(completeness_errors);
 
     for pkg in eligible {
         let channel = if pkg.version.contains("dev") || pkg.version.contains("nightly") {

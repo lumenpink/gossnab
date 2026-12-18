@@ -23,6 +23,7 @@
 - **scaffold:** `gn new` executa o rito do Dia Zero — verifica o ticket de inauguração na forja antes de qualquer ação, init local, `cccp start` antes do primeiro arquivo e anatomia sobre a branch do ticket; não cria mais repo nem ticket (closes #92 - ph9)
 
 ### Bug Fixes
+- **dispatch:** fim da entrega parcial eternizada à Banca — o dedup-descarta de 15s do webhook `package` vira debounce de borda final (o dispatch nasce uma vez, após a janela de silêncio, com o pacote completo) e a convergência só conta dispatch `success` como entrega completa com todos os arquivos entregáveis do pacote no catálogo da Banca, re-despachando o parcial (closes #103 - ph9)
 - **catalog:** update e catálogo de apps leem releases reais registradas (SSOT `app_releases` alimentada por deployment com sucesso, snapshot do artefato de staging); slug sem release recebe 404, sem constantes de versão/SHA (closes #86 - ph9)
 - **contrato:** evento de deployment Gossnab↔Kombinat em contrato único versionado — OpenAPI com campos descritos e erros 400/422, spec permanente e teste de contrato cruzado com o JSON canônico (closes #82 - ph9)
 - **estado:** artefatos de staging e deployments persistidos em SQLite e reaper de dispatches órfãos na subida e por idade (closes #81)

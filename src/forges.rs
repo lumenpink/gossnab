@@ -1212,6 +1212,101 @@ impl ForgeClient {
         Ok(items)
     }
 
+    /// Lista os nomes dos arquivos de uma versão de pacote na forja
+    /// (Ticket #103) — o mesmo endpoint que o Kombinat usa para listar
+    /// o pacote antes do delivery.
+    pub fn fetch_package_files(
+        &self,
+        host: &str,
+        owner: &str,
+        pkg_type: &str,
+        name: &str,
+        version: &str,
+    ) -> Result<Vec<String>, String> {
+        let encoded_ver = version.replace('+', "%2B");
+        let api_url = format!(
+            "https://{}/api/v1/packages/{}/{}/{}/{}/files",
+            host, owner, pkg_type, name, encoded_ver
+        );
+        let mut req = self
+            .agent
+            .get(&api_url)
+            .header("Accept", "application/json");
+        if let Some(token) = resolve_token_for_host(host, ForgeType::Forgejo) {
+            req = req.header("Authorization", format!("Bearer {}", token));
+        }
+        let resp = req
+            .call()
+            .map_err(|e| format!("Falha ao listar arquivos do pacote em {}: {}", api_url, e))?;
+        let body: serde_json::Value = resp
+            .into_body()
+            .read_json()
+            .map_err(|e| format!("Falha ao analisar JSON de arquivos do pacote: {}", e))?;
+        let mut files = Vec::new();
+        if let Some(arr) = body.as_array() {
+            for item in arr {
+                if let Some(name) = item.get("name").and_then(|v| v.as_str()) {
+                    if !name.is_empty() {
+                        files.push(name.to_string());
+                    }
+                }
+            }
+        }
+        Ok(files)
+    }
+
+    /// Busca o catálogo público da Banca (Ticket #103) e devolve as
+    /// entradas com o nome do arquivo entregue extraído da URL.
+    pub fn fetch_banca_catalog(&self, catalog_url: &str) -> Result<Vec<BancaCatalogEntry>, String> {
+        let resp = self
+            .agent
+            .get(catalog_url)
+            .header("Accept", "application/json")
+            .call()
+            .map_err(|e| {
+                format!(
+                    "Falha ao consultar catálogo da Banca em {}: {}",
+                    catalog_url, e
+                )
+            })?;
+        let body: serde_json::Value = resp
+            .into_body()
+            .read_json()
+            .map_err(|e| format!("Falha ao analisar JSON do catálogo da Banca: {}", e))?;
+        let mut entries = Vec::new();
+        if let Some(arr) = body.get("entries").and_then(|v| v.as_array()) {
+            for item in arr {
+                let app = item
+                    .get("app")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                let version = item
+                    .get("version")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                let url = item.get("url").and_then(|v| v.as_str()).unwrap_or("");
+                let file_name = url
+                    .rsplit('/')
+                    .next()
+                    .unwrap_or("")
+                    .split(['?', '#'])
+                    .next()
+                    .unwrap_or("")
+                    .to_string();
+                if !app.is_empty() && !version.is_empty() && !file_name.is_empty() {
+                    entries.push(BancaCatalogEntry {
+                        app,
+                        version,
+                        file_name,
+                    });
+                }
+            }
+        }
+        Ok(entries)
+    }
+
     /// Remove uma versão específica de um pacote na forja (GC/retenção de versões nightly obsoletas)
     pub fn delete_package(
         &self,
@@ -1415,6 +1510,15 @@ pub fn parse_pull_requests_json(
         }
     }
     Ok(prs)
+}
+
+/// Entrada do catálogo público da Banca (`catalog.json`), com o nome
+/// do arquivo entregue extraído da URL (Ticket #103).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BancaCatalogEntry {
+    pub app: String,
+    pub version: String,
+    pub file_name: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
