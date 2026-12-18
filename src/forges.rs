@@ -1257,16 +1257,18 @@ impl ForgeClient {
 
     /// Busca o catálogo público da Banca (Ticket #103) e devolve as
     /// entradas com o nome do arquivo entregue extraído da URL.
-    pub fn fetch_banca_catalog(
-        &self,
-        catalog_url: &str,
-    ) -> Result<Vec<BancaCatalogEntry>, String> {
+    pub fn fetch_banca_catalog(&self, catalog_url: &str) -> Result<Vec<BancaCatalogEntry>, String> {
         let resp = self
             .agent
             .get(catalog_url)
             .header("Accept", "application/json")
             .call()
-            .map_err(|e| format!("Falha ao consultar catálogo da Banca em {}: {}", catalog_url, e))?;
+            .map_err(|e| {
+                format!(
+                    "Falha ao consultar catálogo da Banca em {}: {}",
+                    catalog_url, e
+                )
+            })?;
         let body: serde_json::Value = resp
             .into_body()
             .read_json()

@@ -32,13 +32,7 @@ fn test_debounce_burst_collapses_into_single_dispatch_after_silence() {
 
     // Rajada de 6 uploads do mesmo pacote (um webhook por arquivo),
     // como a CI do tatupeba faz em laço rápido.
-    assert!(debouncer.note_event(
-        "tatupeba",
-        "0.1.0-dev.88",
-        "generic",
-        "nightly",
-        t0
-    ));
+    assert!(debouncer.note_event("tatupeba", "0.1.0-dev.88", "generic", "nightly", t0));
     for i in 1..6 {
         let t = t0 + Duration::from_secs(i);
         assert!(
@@ -52,9 +46,7 @@ fn test_debounce_burst_collapses_into_single_dispatch_after_silence() {
     // Antes de fechar a janela de silêncio (último evento em t0+5s),
     // nada vence: nem em t0+15s (janela contada do primeiro evento).
     assert!(debouncer.take_due(t0 + Duration::from_secs(15)).is_empty());
-    assert!(debouncer
-        .take_due(t0 + Duration::from_secs(19))
-        .is_empty());
+    assert!(debouncer.take_due(t0 + Duration::from_secs(19)).is_empty());
 
     // Fechado o silêncio (t0+5s + 15s), sai exatamente UM despacho
     // pendente, com os 6 eventos agrupados.
@@ -148,12 +140,7 @@ async fn test_webhook_package_burst_dispatches_once_only_after_flush() {
         .body(Body::empty())
         .unwrap();
     let res_pending = app.clone().oneshot(req_pending).await.unwrap();
-    let body = res_pending
-        .into_body()
-        .collect()
-        .await
-        .unwrap()
-        .to_bytes();
+    let body = res_pending.into_body().collect().await.unwrap().to_bytes();
     assert!(
         !String::from_utf8_lossy(&body).contains("tatupeba"),
         "pending-cd deve seguir vazio antes do flush"
@@ -162,12 +149,17 @@ async fn test_webhook_package_burst_dispatches_once_only_after_flush() {
     // Flush antes da janela: nada vence, nada despacha.
     let flushed = gossnab::flush_due_package_dispatches_at(&state, Instant::now());
     assert_eq!(flushed, 0);
-    assert!(db.list_dispatches(None, None, None, 100).unwrap().is_empty());
+    assert!(db
+        .list_dispatches(None, None, None, 100)
+        .unwrap()
+        .is_empty());
 
     // Flush depois da janela de silêncio: exatamente UM dispatch cd,
     // com o artefato de staging registrado uma única vez.
-    let flushed =
-        gossnab::flush_due_package_dispatches_at(&state, Instant::now() + Duration::from_secs(3600));
+    let flushed = gossnab::flush_due_package_dispatches_at(
+        &state,
+        Instant::now() + Duration::from_secs(3600),
+    );
     assert_eq!(flushed, 1);
     let dispatches = db.list_dispatches(None, None, None, 100).unwrap();
     assert_eq!(
@@ -224,10 +216,14 @@ fn test_deliverable_files_follow_kombinat_rule() {
 
 #[test]
 fn test_delivery_completeness_requires_every_file() {
-    let expected: Vec<String> = ["a-linux-amd64.tar.gz", "a-linux-arm64.tar.gz", "a-windows-amd64.zip"]
-        .iter()
-        .map(|s| s.to_string())
-        .collect();
+    let expected: Vec<String> = [
+        "a-linux-amd64.tar.gz",
+        "a-linux-arm64.tar.gz",
+        "a-windows-amd64.zip",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
 
     // Caso real do bug: só o primeiro arquivo chegou ao catálogo.
     let partial: HashSet<String> = ["a-linux-amd64.tar.gz"]
@@ -239,15 +235,10 @@ fn test_delivery_completeness_requires_every_file() {
     ));
 
     let full: HashSet<String> = expected.iter().cloned().collect();
-    assert!(gossnab::convergence::is_delivery_complete(
-        &expected, &full
-    ));
+    assert!(gossnab::convergence::is_delivery_complete(&expected, &full));
 
     // Sem lista esperada não há prova de completude.
-    assert!(!gossnab::convergence::is_delivery_complete(
-        &[],
-        &full
-    ));
+    assert!(!gossnab::convergence::is_delivery_complete(&[], &full));
 }
 
 // ---------------------------------------------------------------------------

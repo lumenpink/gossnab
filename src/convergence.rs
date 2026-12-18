@@ -235,9 +235,9 @@ pub fn reconcile_forge_packages(
             {
                 continue;
             }
-            let has_success = existing_dispatches.iter().any(|d| {
-                d.app == pkg.name && d.version == pkg.version && d.status == "success"
-            });
+            let has_success = existing_dispatches
+                .iter()
+                .any(|d| d.app == pkg.name && d.version == pkg.version && d.status == "success");
             if !has_success {
                 continue;
             }
@@ -257,8 +257,7 @@ pub fn reconcile_forge_packages(
                     continue;
                 }
             };
-            match client.fetch_package_files(host, owner, &pkg.pkg_type, &pkg.name, &pkg.version)
-            {
+            match client.fetch_package_files(host, owner, &pkg.pkg_type, &pkg.name, &pkg.version) {
                 Ok(files) => {
                     let expected = deliverable_package_files(&files);
                     let delivered: HashSet<String> = entries
@@ -310,12 +309,13 @@ pub fn reconcile_forge_packages(
             }
             // Ticket #103: sucesso provado incompleto não abafa o
             // aviso de falha repetida.
-            let already_successful = existing_dispatches.iter().any(|d| {
-                d.app == pkg.name && d.version == pkg.version && d.status == "success"
-            }) && completeness
-                .get(&(pkg.name.clone(), pkg.version.clone()))
-                .copied()
-                .unwrap_or(true);
+            let already_successful = existing_dispatches
+                .iter()
+                .any(|d| d.app == pkg.name && d.version == pkg.version && d.status == "success")
+                && completeness
+                    .get(&(pkg.name.clone(), pkg.version.clone()))
+                    .copied()
+                    .unwrap_or(true);
             if already_successful {
                 continue;
             }

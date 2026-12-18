@@ -239,7 +239,7 @@ async fn test_forgejo_webhook_routes_tagged_bumps_and_ignores_dev_bumps() {
         db: Some(db.clone()),
         ..Default::default()
     });
-    let app = gossnab::app_router_with_state(state);
+    let app = gossnab::app_router_with_state(state.clone());
 
     // 1. Cargo -dev DEVE disparar bump quando publicado (restrição de tag é só para GOST/perfis)
     let dev_cargo = serde_json::json!({
@@ -303,6 +303,14 @@ async fn test_forgejo_webhook_routes_tagged_bumps_and_ignores_dev_bumps() {
         .unwrap();
     assert_eq!(res.status(), StatusCode::ACCEPTED);
 
+    // Ticket #103: o bump do pacote cargo nasce no debounce (borda
+    // final), não no handler; o bump da release segue imediato.
+    // Fecha a janela de silêncio para materializar o bump do cargo.
+    gossnab::flush_due_package_dispatches_at(
+        &state,
+        std::time::Instant::now() + std::time::Duration::from_secs(3600),
+    );
+
     let bumps = db.list_dispatches(None, None, Some("bump"), 10).unwrap();
     assert_eq!(bumps.len(), 2);
     assert!(bumps.iter().any(|b| b.app == "urupema"
@@ -321,7 +329,7 @@ async fn test_forgejo_webhook_accepts_cargo_package_created() {
         db: Some(db.clone()),
         ..Default::default()
     });
-    let app = gossnab::app_router_with_state(state);
+    let app = gossnab::app_router_with_state(state.clone());
 
     let payload = serde_json::json!({
         "action": "created",
@@ -343,11 +351,21 @@ async fn test_forgejo_webhook_accepts_cargo_package_created() {
         .await
         .unwrap();
     assert_eq!(res.status(), StatusCode::ACCEPTED);
+    // Ticket #103: o handler só registra o evento no debounce; o
+    // dispatch nasce quando a janela de silêncio fecha (flush).
+    assert!(
+        db.list_dispatches(None, None, None, 10).unwrap().is_empty(),
+        "Webhook de pacote não deve despachar de imediato (debounce)"
+    );
+    gossnab::flush_due_package_dispatches_at(
+        &state,
+        std::time::Instant::now() + std::time::Duration::from_secs(3600),
+    );
     let list = db.list_dispatches(None, None, None, 10).unwrap();
     assert_eq!(
         list.len(),
         1,
-        "Pacote Cargo com acao 'created' deve gerar dispatch de cascade bump no banco"
+        "Pacote Cargo com acao 'created' deve gerar dispatch de cascade bump no banco após o debounce"
     );
     assert_eq!(list[0].app, "joaju-table");
     assert_eq!(list[0].kind, "bump");
