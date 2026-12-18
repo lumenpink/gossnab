@@ -145,7 +145,18 @@ async fn test_forgejo_webhook_package_deduplication() {
 
 #[tokio::test]
 async fn test_forgejo_webhook_generic_package_created_enqueues_staging() {
-    let app = gossnab::app_router();
+    // Ticket #103: o webhook não despacha mais de imediato — o pacote
+    // entra no debounce e o artefato de staging só nasce quando a
+    // janela de silêncio fecha (flush). Estado compartilhado e banco
+    // temporário: o teste é determinístico também sem o banco padrão.
+    let temp_dir = tempfile::tempdir().unwrap();
+    let db_path = temp_dir.path().join("test_webhooks_103.db");
+    let db = gossnab::db::Database::open(&db_path).unwrap();
+    let state = std::sync::Arc::new(gossnab::models::AppState {
+        db: Some(std::sync::Arc::new(db)),
+        ..Default::default()
+    });
+    let app = gossnab::app_router_with_state(state.clone());
 
     let payload = r#"{
         "action": "created",
@@ -170,7 +181,28 @@ async fn test_forgejo_webhook_generic_package_created_enqueues_staging() {
     let res = app.clone().oneshot(req).await.unwrap();
     assert_eq!(res.status(), StatusCode::ACCEPTED);
 
-    // Consulta pending-cd para verificar que o pacote generic em evento 'created' foi admitido
+    // Antes do flush, pending-cd segue vazio: o pacote está só
+    // aguardando a janela de silêncio do debounce.
+    let req_pending = Request::builder()
+        .method("GET")
+        .uri("/api/v1/artifacts/pending-cd")
+        .body(Body::empty())
+        .unwrap();
+    let res_pending = app.clone().oneshot(req_pending).await.unwrap();
+    assert_eq!(res_pending.status(), StatusCode::OK);
+    let body = res_pending.into_body().collect().await.unwrap().to_bytes();
+    assert!(
+        !String::from_utf8_lossy(&body).contains("banca"),
+        "pending-cd deve seguir vazio antes do flush do debounce"
+    );
+
+    // Fechada a janela, o flush registra o artefato de staging.
+    let flushed = gossnab::flush_due_package_dispatches_at(
+        &state,
+        std::time::Instant::now() + std::time::Duration::from_secs(3600),
+    );
+    assert_eq!(flushed, 1);
+
     let req_pending = Request::builder()
         .method("GET")
         .uri("/api/v1/artifacts/pending-cd")
@@ -184,7 +216,7 @@ async fn test_forgejo_webhook_generic_package_created_enqueues_staging() {
     let body_str = String::from_utf8_lossy(&body);
     assert!(
         body_str.contains("banca") && body_str.contains("0.1.0-dev.525"),
-        "Artefato de pacote genérico criado deve estar presente em pending-cd: {}",
+        "Artefato de pacote genérico criado deve estar presente em pending-cd após o flush: {}",
         body_str
     );
 }
