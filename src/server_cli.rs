@@ -119,6 +119,20 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 }
             });
 
+            // Borda final do debounce de pacotes (Ticket #103): a cada
+            // 5s, despacha os pacotes cuja janela de silêncio fechou.
+            // É timer interno sobre estado em memória — nenhuma
+            // requisição externa, fora do orçamento de polling.
+            let debounce_state = std::sync::Arc::clone(&state);
+            tokio::spawn(async move {
+                let mut interval = tokio::time::interval(tokio::time::Duration::from_secs(5));
+                interval.tick().await;
+                loop {
+                    interval.tick().await;
+                    crate::flush_due_package_dispatches(&debounce_state);
+                }
+            });
+
             // Inicia tarefa periódica de convergência eventual em segundo plano (padrão: 60 minutos)
             let conv_state = std::sync::Arc::clone(&state);
             let interval_secs: u64 = std::env::var("GOSSNAB_CONVERGENCE_INTERVAL_SECS")

@@ -12,6 +12,7 @@ pub mod github_webhook;
 pub mod hooks;
 pub mod models;
 pub mod notifications;
+pub mod package_debounce;
 pub mod repo_top;
 pub mod scaffold;
 pub mod server_cli;
@@ -1055,6 +1056,110 @@ pub fn reap_orphan_dispatches(state: &AppState, max_age: Option<std::time::Durat
     }
 }
 
+/// Despacha um pacote cuja janela de debounce fechou (Ticket #103):
+/// executa exatamente os despachos que o handler do webhook fazia no
+/// primeiro evento — artefato de staging + `kn delivery` (generic),
+/// cascata cargo e cascata de imagem de CI.
+fn dispatch_package_now(state: &Arc<AppState>, pending: &package_debounce::PendingPackageDispatch) {
+    let app = &pending.app;
+    let version = &pending.version;
+    let channel = &pending.channel;
+
+    // 1. Crates Cargo no registry Gambi -> bump em cascata (aceita estáveis e -dev)
+    if pending.pkg_type.eq_ignore_ascii_case("cargo") {
+        enqueue_and_spawn_kn(
+            state,
+            app,
+            version,
+            channel,
+            "bump",
+            vec![
+                "cascade".to_string(),
+                "--kind".to_string(),
+                "cargo".to_string(),
+                "--package".to_string(),
+                app.clone(),
+                "--version".to_string(),
+                version.clone(),
+            ],
+        );
+        return;
+    }
+
+    // 2. Pacote generic/container -> CD via `kn delivery`
+    {
+        let art = StagingArtifact {
+            id: uuid::Uuid::new_v4(),
+            app: app.clone(),
+            version: version.clone(),
+            channel: channel.clone(),
+            commit_sha: "head".to_string(),
+            file_name: format!("{}-{}.tar.gz", app, version),
+            sha256: "".to_string(),
+            staging_download_url: format!(
+                "https://gambi.2lp.in/api/packages/lumen/generic/{}/{}/{}-{}.tar.gz",
+                app, version, app, version
+            ),
+        };
+        if let Some(ref db) = state.db {
+            let _ = db.upsert_staging_artifact(&art);
+        }
+        let mut artifacts = state.staging_artifacts.write().unwrap();
+        artifacts.push(art);
+    }
+
+    let workspace_task =
+        crate::config::resolve_workspace_root().unwrap_or_else(|_| std::path::PathBuf::from("."));
+    let kn_args = crate::catalog::build_kn_dispatch_args(&workspace_task, app, version, channel);
+    enqueue_and_spawn_kn(state, app, version, channel, "cd", kn_args);
+
+    // 3. Ferramentas base do gost-ci (cccp, lunokhod, gossnab, kombinat) -> rebuild gost-ci / gossnab
+    if should_trigger_ci_image_cascade(app) {
+        enqueue_and_spawn_kn(
+            state,
+            app,
+            version,
+            channel,
+            "bump",
+            vec![
+                "cascade".to_string(),
+                "--kind".to_string(),
+                "ci-image".to_string(),
+                "--package".to_string(),
+                app.clone(),
+                "--version".to_string(),
+                version.clone(),
+            ],
+        );
+    }
+}
+
+/// Borda final do debounce de pacotes (Ticket #103): despacha os
+/// pacotes cuja janela de silêncio fechou até `now`. Retorna quantos
+/// pacotes foram despachados. O daemon chama a cada poucos segundos;
+/// os testes chamam com o instante que quiserem simular.
+pub fn flush_due_package_dispatches_at(state: &Arc<AppState>, now: std::time::Instant) -> usize {
+    let due = {
+        let mut debouncer = state.package_debounce.write().unwrap();
+        debouncer.take_due(now)
+    };
+    let count = due.len();
+    for pending in &due {
+        eprintln!(
+            "★ [WEBHOOK/FORGEJO] janela de silêncio fechada para '{}' ({}): {} evento(s) agrupados, despachando com o pacote completo",
+            pending.app, pending.version, pending.events
+        );
+        dispatch_package_now(state, pending);
+    }
+    count
+}
+
+/// Flush do debounce usando o relógio atual (ver
+/// [`flush_due_package_dispatches_at`]).
+pub fn flush_due_package_dispatches(state: &Arc<AppState>) -> usize {
+    flush_due_package_dispatches_at(state, std::time::Instant::now())
+}
+
 #[utoipa::path(
     get,
     path = "/api/v1/artifacts/pending-cd",
@@ -1717,31 +1822,14 @@ pub async fn post_forgejo_webhook(
 
         // Forgejo dispara 'created' para pacotes Cargo e genéricos.
         // Em containers Docker, pode disparar 'created' e 'published' sucessivos.
-        // Aceitamos tanto 'created' quanto 'published', com deduplicação temporal de 15s abaixo.
+        // Aceitamos tanto 'created' quanto 'published'; os eventos são
+        // agrupados pelo debounce de borda final (Ticket #103) abaixo.
         if !matches!(action, "created" | "published") {
             eprintln!(
                 "★ [WEBHOOK/FORGEJO] ignorando ação de pacote não suportada '{}' para '{}' (tipo: '{}')",
                 action, repo_name, pkg_type
             );
             return StatusCode::ACCEPTED;
-        }
-
-        // Deduplicação de eventos recentes (janela de 15s)
-        let dedup_key = format!("{}:{}:{}", app, version, pkg_type);
-        {
-            let mut recent = state.recent_dispatches.write().unwrap();
-            let now = std::time::Instant::now();
-            recent.retain(|_, time| now.duration_since(*time) < std::time::Duration::from_secs(60));
-            if let Some(last_time) = recent.get(&dedup_key) {
-                if now.duration_since(*last_time) < std::time::Duration::from_secs(15) {
-                    eprintln!(
-                        "★ [WEBHOOK/FORGEJO] deduplicando disparo repetido recente para '{}' ({})",
-                        app, version
-                    );
-                    return StatusCode::ACCEPTED;
-                }
-            }
-            recent.insert(dedup_key, now);
         }
 
         // Ignora camadas intermediárias do Kaniko, imagens container, tag latest, digests e libs estáticas C-ABI
@@ -1758,74 +1846,32 @@ pub async fn post_forgejo_webhook(
             "stable".to_string()
         };
 
-        // 1. Crates Cargo no registry Gambi -> bump em cascata (aceita estáveis e -dev)
-        if pkg_type.eq_ignore_ascii_case("cargo") {
-            enqueue_and_spawn_kn(
-                &state,
+        // Debounce de borda final (Ticket #103): a CI sobe os arquivos
+        // do pacote em laço rápido, um webhook por arquivo. Em vez de
+        // despachar no primeiro evento (lista parcial) e descartar os
+        // seguintes, o evento só renova a janela do pacote; o dispatch
+        // nasce uma única vez, quando a janela de silêncio fecha, em
+        // `flush_due_package_dispatches` — com o pacote completo.
+        let is_new = {
+            let mut debouncer = state.package_debounce.write().unwrap();
+            debouncer.note_event(
                 &app,
                 &version,
+                pkg_type,
                 &channel,
-                "bump",
-                vec![
-                    "cascade".to_string(),
-                    "--kind".to_string(),
-                    "cargo".to_string(),
-                    "--package".to_string(),
-                    app.clone(),
-                    "--version".to_string(),
-                    version.clone(),
-                ],
-            );
-            return StatusCode::ACCEPTED;
-        }
-
-        // 2. Pacote generic/container -> CD via `kn delivery`
-        {
-            let art = StagingArtifact {
-                id: uuid::Uuid::new_v4(),
-                app: app.clone(),
-                version: version.clone(),
-                channel: channel.clone(),
-                commit_sha: "head".to_string(),
-                file_name: format!("{}-{}.tar.gz", app, version),
-                sha256: "".to_string(),
-                staging_download_url: format!(
-                    "https://gambi.2lp.in/api/packages/lumen/generic/{}/{}/{}-{}.tar.gz",
-                    app, version, app, version
-                ),
-            };
-            if let Some(ref db) = state.db {
-                let _ = db.upsert_staging_artifact(&art);
+                std::time::Instant::now(),
+            )
+        };
+        eprintln!(
+            "★ [WEBHOOK/FORGEJO] pacote '{}' ({}) registrado no debounce ({})",
+            app,
+            version,
+            if is_new {
+                "nova janela"
+            } else {
+                "janela renovada"
             }
-            let mut artifacts = state.staging_artifacts.write().unwrap();
-            artifacts.push(art);
-        }
-
-        let workspace_task = crate::config::resolve_workspace_root()
-            .unwrap_or_else(|_| std::path::PathBuf::from("."));
-        let kn_args =
-            crate::catalog::build_kn_dispatch_args(&workspace_task, &app, &version, &channel);
-        enqueue_and_spawn_kn(&state, &app, &version, &channel, "cd", kn_args);
-
-        // 3. Ferramentas base do gost-ci (cccp, lunokhod, gossnab, kombinat) -> rebuild gost-ci / gossnab
-        if should_trigger_ci_image_cascade(&app) {
-            enqueue_and_spawn_kn(
-                &state,
-                &app,
-                &version,
-                &channel,
-                "bump",
-                vec![
-                    "cascade".to_string(),
-                    "--kind".to_string(),
-                    "ci-image".to_string(),
-                    "--package".to_string(),
-                    app.clone(),
-                    "--version".to_string(),
-                    version.clone(),
-                ],
-            );
-        }
+        );
     }
 
     // 4. Releases taggeadas de GOST ou perfis (`gost`, `gost-profile-*`) -> bump GOSTVER + `cccp repo assemble`

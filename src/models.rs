@@ -356,7 +356,10 @@ pub struct AppState {
     pub app_releases: std::sync::RwLock<Vec<AppRelease>>,
     pub catalog_repos: std::sync::RwLock<HashMap<String, RepoEntry>>,
     pub repo_hooks: std::sync::RwLock<HashMap<String, Vec<RepoHookRegistration>>>,
-    pub recent_dispatches: std::sync::RwLock<HashMap<String, std::time::Instant>>,
+    /// Debounce de borda final dos webhooks de pacote (Ticket #103):
+    /// eventos da mesma rajada de uploads aguardam a janela de
+    /// silêncio antes de virar um único dispatch.
+    pub package_debounce: std::sync::RwLock<crate::package_debounce::PackageDebouncer>,
     pub ci_runs_cache: std::sync::RwLock<Option<(std::time::Instant, CiRunsResponse)>>,
     pub ci_runs_dirty_repos: std::sync::RwLock<std::collections::HashSet<String>>,
     pub ci_reconcile: std::sync::RwLock<CiReconcileState>,
