@@ -40,12 +40,39 @@ pub fn deliverable_package_files(files: &[String]) -> Vec<String> {
         .collect()
 }
 
-/// Prova de completude de uma entrega (Ticket #103): `true` só se a
-/// lista esperada é não-vazia e **todo** arquivo esperado consta como
-/// entregue. Lista esperada vazia é `false` — sem prova, não há
-/// completude.
-pub fn is_delivery_complete(expected: &[String], delivered: &HashSet<String>) -> bool {
-    !expected.is_empty() && expected.iter().all(|f| delivered.contains(f))
+/// Plataforma da Banca para um arquivo, espelhando a regra do
+/// Kombinat em `deliver_binaries_from_gambi` (Ticket #103): nome com
+/// `arm64`/`aarch64` é `linux-arm64`; `windows`, `.exe` ou `.zip` é
+/// `windows-amd64`; o resto é `linux-amd64`.
+pub fn banca_platform_for_file(file_name: &str) -> &'static str {
+    if file_name.contains("arm64") || file_name.contains("aarch64") {
+        "linux-arm64"
+    } else if file_name.contains("windows")
+        || file_name.ends_with(".exe")
+        || file_name.ends_with(".zip")
+    {
+        "windows-amd64"
+    } else {
+        "linux-amd64"
+    }
+}
+
+/// Prova de completude de uma entrega (Ticket #103): o catálogo da
+/// Banca guarda **uma entrada por (app, versão, plataforma)** — o
+/// upsert do Kombinat substitui a entrada quando o pacote e o binário
+/// puro da mesma plataforma são entregues. A completude, portanto, é
+/// cobertura de plataformas: `true` só se a lista esperada é não-vazia
+/// e **toda** plataforma dos arquivos esperados consta entre as
+/// plataformas entregues. Lista esperada vazia é `false` — sem prova,
+/// não há completude.
+pub fn is_delivery_complete(
+    expected_files: &[String],
+    delivered_platforms: &HashSet<String>,
+) -> bool {
+    !expected_files.is_empty()
+        && expected_files
+            .iter()
+            .all(|f| delivered_platforms.contains(banca_platform_for_file(f)))
 }
 
 /// Filtra pacotes que ainda não possuem execução com sucesso no histórico de dispatches,
@@ -215,8 +242,10 @@ pub fn reconcile_forge_packages(
     };
 
     // Ticket #103: prova de completude. Para cada pacote `generic` que
-    // já tenha dispatch `success`, confere se o catálogo da Banca tem
-    // todos os arquivos entregáveis do pacote (lista da forja). Sem a
+    // já tenha dispatch `success`, confere se o catálogo da Banca
+    // cobre todas as plataformas dos arquivos entregáveis do pacote
+    // (lista da forja; o catálogo guarda uma entrada por plataforma).
+    // Sem a
     // prova, sucesso parcial eternizava a entrega incompleta. Erro de
     // rede numa verificação deixa o pacote fora do mapa (sem
     // re-despacho por chute) e é registrado nos erros do relatório; o
@@ -260,19 +289,26 @@ pub fn reconcile_forge_packages(
             match client.fetch_package_files(host, owner, &pkg.pkg_type, &pkg.name, &pkg.version) {
                 Ok(files) => {
                     let expected = deliverable_package_files(&files);
-                    let delivered: HashSet<String> = entries
+                    // O catálogo guarda uma entrada por plataforma:
+                    // a prova é a cobertura das plataformas esperadas.
+                    let delivered_platforms: HashSet<String> = entries
                         .iter()
                         .filter(|e| e.app == pkg.name && e.version == pkg.version)
-                        .map(|e| e.file_name.clone())
+                        .map(|e| {
+                            if e.platform.is_empty() {
+                                banca_platform_for_file(&e.file_name).to_string()
+                            } else {
+                                e.platform.clone()
+                            }
+                        })
                         .collect();
-                    let complete = is_delivery_complete(&expected, &delivered);
+                    let complete = is_delivery_complete(&expected, &delivered_platforms);
                     if !complete {
                         eprintln!(
-                            "★ [CONVERGÊNCIA] entrega parcial detectada: {} @ {} — dispatch success não conta como completo ({} de {} arquivos no catálogo), pacote elegível a re-despacho",
+                            "★ [CONVERGÊNCIA] entrega parcial detectada: {} @ {} — dispatch success não conta como completo (plataformas no catálogo: {:?}), pacote elegível a re-despacho",
                             pkg.name,
                             pkg.version,
-                            delivered.len(),
-                            expected.len()
+                            delivered_platforms
                         );
                     }
                     completeness.insert(key, complete);

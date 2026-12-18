@@ -245,12 +245,18 @@ fn test_deliverable_files_follow_kombinat_rule() {
 #[test]
 fn test_banca_platform_mapping_mirrors_kombinat() {
     use gossnab::convergence::banca_platform_for_file;
-    assert_eq!(banca_platform_for_file("app-1.0-linux-amd64"), "linux-amd64");
+    assert_eq!(
+        banca_platform_for_file("app-1.0-linux-amd64"),
+        "linux-amd64"
+    );
     assert_eq!(
         banca_platform_for_file("app-1.0-linux-amd64.tar.gz"),
         "linux-amd64"
     );
-    assert_eq!(banca_platform_for_file("app-1.0-linux-arm64"), "linux-arm64");
+    assert_eq!(
+        banca_platform_for_file("app-1.0-linux-arm64"),
+        "linux-arm64"
+    );
     assert_eq!(
         banca_platform_for_file("app-1.0-linux-aarch64.tar.gz"),
         "linux-arm64"
@@ -299,9 +305,7 @@ fn test_delivery_completeness_is_platform_coverage() {
         .iter()
         .map(|s| s.to_string())
         .collect();
-    assert!(gossnab::convergence::is_delivery_complete(
-        &expected, &full
-    ));
+    assert!(gossnab::convergence::is_delivery_complete(&expected, &full));
 
     // Plataforma faltando no meio também é parcial.
     let missing_one: HashSet<String> = ["linux-amd64", "windows-amd64"]
