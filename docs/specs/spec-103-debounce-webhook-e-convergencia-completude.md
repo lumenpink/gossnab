@@ -127,6 +127,29 @@ Arquivo `tests/dispatch_debounce_and_completeness_test.rs`:
    verificação → fora (comportamento atual); incompleto com 3 falhas →
    fora (teto preservado).
 
+## Adendo (2026-12-18) — completude é cobertura de plataformas
+
+A primeira versão desta camada (b), mergeada no PR #107, media a
+completude por **nome de arquivo** no catálogo. A conferência do código
+do Kombinat (`src/cd/banca.rs`, `BancaManifest::upsert_entry`) mostrou
+que o catálogo guarda **uma entrada por (app, versão, plataforma)**: ao
+entregar o binário puro e o pacote da mesma plataforma, a segunda
+entrada substitui a primeira. Exigir os 6 nomes era, portanto,
+insatisfatível — todo pacote multi-plataforma ficaria elegível a
+re-despacho a cada ciclo, para sempre.
+
+A prova correta é **cobertura de plataformas**: toda plataforma
+coberta pelos arquivos entregáveis do pacote precisa ter entrada no
+catálogo para aquele app+versão. A plataforma de cada arquivo segue a
+regra do próprio Kombinat (`banca_platform_for_file`): nome com
+`arm64`/`aarch64` → `linux-arm64`; `windows`, `.exe` ou `.zip` →
+`windows-amd64`; demais → `linux-amd64`. As plataformas entregues vêm
+do campo `platform` de cada entrada do catálogo. O caso real continua
+distinguível: a entrega parcial tinha 1 de 3 plataformas; a completa,
+as 3. Limite assumido: dentro de uma plataforma, o catálogo não
+distingue pacote de binário puro — é a prova que o catálogo oferece; a
+presença dos objetos no bucket não é consultável pelo Gossnab.
+
 ## Fora de escopo
 
 - O re-despacho operacional do tatupeba (endpoint `retry`, segmento
