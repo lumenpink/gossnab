@@ -1295,11 +1295,17 @@ impl ForgeClient {
                     .next()
                     .unwrap_or("")
                     .to_string();
+                let platform = item
+                    .get("platform")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
                 if !app.is_empty() && !version.is_empty() && !file_name.is_empty() {
                     entries.push(BancaCatalogEntry {
                         app,
                         version,
                         file_name,
+                        platform,
                     });
                 }
             }
@@ -1513,12 +1519,14 @@ pub fn parse_pull_requests_json(
 }
 
 /// Entrada do catálogo público da Banca (`catalog.json`), com o nome
-/// do arquivo entregue extraído da URL (Ticket #103).
+/// do arquivo entregue extraído da URL e a plataforma declarada
+/// (Ticket #103).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BancaCatalogEntry {
     pub app: String,
     pub version: String,
     pub file_name: String,
+    pub platform: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

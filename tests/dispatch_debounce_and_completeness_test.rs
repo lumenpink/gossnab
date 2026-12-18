@@ -243,30 +243,139 @@ fn test_deliverable_files_follow_kombinat_rule() {
 }
 
 #[test]
-fn test_delivery_completeness_requires_every_file() {
+fn test_banca_platform_mapping_mirrors_kombinat() {
+    use gossnab::convergence::banca_platform_for_file;
+    assert_eq!(
+        banca_platform_for_file("app-1.0-linux-amd64"),
+        "linux-amd64"
+    );
+    assert_eq!(
+        banca_platform_for_file("app-1.0-linux-amd64.tar.gz"),
+        "linux-amd64"
+    );
+    assert_eq!(
+        banca_platform_for_file("app-1.0-linux-arm64"),
+        "linux-arm64"
+    );
+    assert_eq!(
+        banca_platform_for_file("app-1.0-linux-aarch64.tar.gz"),
+        "linux-arm64"
+    );
+    assert_eq!(
+        banca_platform_for_file("app-1.0-windows-amd64"),
+        "windows-amd64"
+    );
+    assert_eq!(
+        banca_platform_for_file("app-1.0-windows-amd64.zip"),
+        "windows-amd64"
+    );
+    assert_eq!(banca_platform_for_file("app-1.0.exe"), "windows-amd64");
+}
+
+#[test]
+fn test_delivery_completeness_is_platform_coverage() {
+    // O catálogo da Banca guarda UMA entrada por (app, versão,
+    // plataforma) — upsert do Kombinat: ao entregar o binário puro e
+    // o pacote da mesma plataforma, a segunda entrada substitui a
+    // primeira. A completude, portanto, é cobertura de plataformas:
+    // toda plataforma dos arquivos entregáveis precisa ter entrada.
     let expected: Vec<String> = [
-        "a-linux-amd64.tar.gz",
-        "a-linux-arm64.tar.gz",
-        "a-windows-amd64.zip",
+        "tatupeba-0.1.0-dev.88-linux-amd64",
+        "tatupeba-0.1.0-dev.88-linux-amd64.tar.gz",
+        "tatupeba-0.1.0-dev.88-linux-arm64",
+        "tatupeba-0.1.0-dev.88-linux-arm64.tar.gz",
+        "tatupeba-0.1.0-dev.88-windows-amd64",
+        "tatupeba-0.1.0-dev.88-windows-amd64.zip",
     ]
     .iter()
     .map(|s| s.to_string())
     .collect();
 
-    // Caso real do bug: só o primeiro arquivo chegou ao catálogo.
-    let partial: HashSet<String> = ["a-linux-amd64.tar.gz"]
-        .iter()
-        .map(|s| s.to_string())
-        .collect();
+    // Caso real do bug original: só a plataforma linux-amd64 chegou
+    // ao catálogo (1 de 3) — entrega parcial, não completa.
+    let partial: HashSet<String> = ["linux-amd64"].iter().map(|s| s.to_string()).collect();
     assert!(!gossnab::convergence::is_delivery_complete(
         &expected, &partial
     ));
 
-    let full: HashSet<String> = expected.iter().cloned().collect();
+    // Entrega completa real: o catálogo tem exatamente 3 entradas
+    // (os pacotes, um por plataforma) — os binários puros dividem a
+    // plataforma com os pacotes e não geram entradas próprias.
+    let full: HashSet<String> = ["linux-amd64", "linux-arm64", "windows-amd64"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
     assert!(gossnab::convergence::is_delivery_complete(&expected, &full));
+
+    // Plataforma faltando no meio também é parcial.
+    let missing_one: HashSet<String> = ["linux-amd64", "windows-amd64"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    assert!(!gossnab::convergence::is_delivery_complete(
+        &expected,
+        &missing_one
+    ));
 
     // Sem lista esperada não há prova de completude.
     assert!(!gossnab::convergence::is_delivery_complete(&[], &full));
+}
+
+#[test]
+fn test_delivered_platforms_for_filters_app_version_and_falls_back() {
+    // Fase 7 (mutação): os mutantes do filtro app+versão e do fallback
+    // de plataforma em reconcile_forge_packages sobreviviam porque a
+    // lógica vivia inline na função com rede; extraída, é testável.
+    use gossnab::forges::BancaCatalogEntry;
+
+    let entry = |app: &str, version: &str, file_name: &str, platform: &str| BancaCatalogEntry {
+        app: app.to_string(),
+        version: version.to_string(),
+        file_name: file_name.to_string(),
+        platform: platform.to_string(),
+    };
+    let entries = vec![
+        entry(
+            "tatupeba",
+            "0.1.0-dev.88",
+            "t-linux-amd64.tar.gz",
+            "linux-amd64",
+        ),
+        entry(
+            "tatupeba",
+            "0.1.0-dev.88",
+            "t-linux-arm64.tar.gz",
+            "linux-arm64",
+        ),
+        // Sem plataforma declarada: deriva do nome do arquivo.
+        entry("tatupeba", "0.1.0-dev.88", "t-windows-amd64.zip", ""),
+        // Outro app e outra versão não entram no conjunto.
+        entry(
+            "banca",
+            "0.1.0-dev.88",
+            "b-linux-amd64.tar.gz",
+            "linux-amd64",
+        ),
+        entry(
+            "tatupeba",
+            "0.1.0-dev.87",
+            "t-windows-amd64.zip",
+            "windows-amd64",
+        ),
+    ];
+
+    let platforms =
+        gossnab::convergence::delivered_platforms_for(&entries, "tatupeba", "0.1.0-dev.88");
+    let expected: HashSet<String> = ["linux-amd64", "linux-arm64", "windows-amd64"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    assert_eq!(platforms, expected);
+
+    // App sem entradas: conjunto vazio (nada provado).
+    assert!(
+        gossnab::convergence::delivered_platforms_for(&entries, "lauda", "0.1.0-dev.88").is_empty()
+    );
 }
 
 // ---------------------------------------------------------------------------
