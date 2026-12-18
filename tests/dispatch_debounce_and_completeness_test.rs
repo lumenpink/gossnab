@@ -183,6 +183,34 @@ async fn test_webhook_package_burst_dispatches_once_only_after_flush() {
     );
 }
 
+#[tokio::test]
+async fn test_flush_wrapper_uses_real_clock_and_reports_count() {
+    // Fase 7 (mutação): o wrapper sem argumento de instante tem que
+    // devolver a contagem real do flush, não uma constante.
+    let temp_dir = tempfile::tempdir().unwrap();
+    let db_path = temp_dir.path().join("test_gossnab_103_wrapper.db");
+    let db = Database::open(&db_path).unwrap();
+    let state = Arc::new(AppState {
+        db: Some(Arc::new(db)),
+        ..Default::default()
+    });
+
+    // Sem nada pendente, o flush do relógio real devolve 0.
+    assert_eq!(gossnab::flush_due_package_dispatches(&state), 0);
+
+    // Com janela zero, o pacote vence de imediato no relógio real.
+    {
+        let mut debouncer = state.package_debounce.write().unwrap();
+        *debouncer = PackageDebouncer::new(Duration::ZERO);
+        debouncer.note_event("banca", "1.0.0", "generic", "stable", Instant::now());
+    }
+    assert_eq!(gossnab::flush_due_package_dispatches(&state), 1);
+    let db = state.db.as_ref().unwrap();
+    assert_eq!(db.list_dispatches(None, None, None, 10).unwrap().len(), 1);
+    // E uma segunda chamada não despacha de novo.
+    assert_eq!(gossnab::flush_due_package_dispatches(&state), 0);
+}
+
 // ---------------------------------------------------------------------------
 // (b) Completude: arquivos entregáveis e prova contra o catálogo
 // ---------------------------------------------------------------------------
