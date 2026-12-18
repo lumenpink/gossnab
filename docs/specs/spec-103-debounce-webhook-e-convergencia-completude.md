@@ -144,7 +144,9 @@ catálogo para aquele app+versão. A plataforma de cada arquivo segue a
 regra do próprio Kombinat (`banca_platform_for_file`): nome com
 `arm64`/`aarch64` → `linux-arm64`; `windows`, `.exe` ou `.zip` →
 `windows-amd64`; demais → `linux-amd64`. As plataformas entregues vêm
-do campo `platform` de cada entrada do catálogo. O caso real continua
+do campo `platform` de cada entrada do catálogo, coletadas pela função
+pura `delivered_platforms_for` (que deriva a plataforma do nome do
+arquivo quando a entrada não a declara). O caso real continua
 distinguível: a entrega parcial tinha 1 de 3 plataformas; a completa,
 as 3. Limite assumido: dentro de uma plataforma, o catálogo não
 distingue pacote de binário puro — é a prova que o catálogo oferece; a
