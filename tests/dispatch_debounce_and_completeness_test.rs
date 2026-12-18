@@ -321,6 +321,63 @@ fn test_delivery_completeness_is_platform_coverage() {
     assert!(!gossnab::convergence::is_delivery_complete(&[], &full));
 }
 
+#[test]
+fn test_delivered_platforms_for_filters_app_version_and_falls_back() {
+    // Fase 7 (mutação): os mutantes do filtro app+versão e do fallback
+    // de plataforma em reconcile_forge_packages sobreviviam porque a
+    // lógica vivia inline na função com rede; extraída, é testável.
+    use gossnab::forges::BancaCatalogEntry;
+
+    let entry = |app: &str, version: &str, file_name: &str, platform: &str| BancaCatalogEntry {
+        app: app.to_string(),
+        version: version.to_string(),
+        file_name: file_name.to_string(),
+        platform: platform.to_string(),
+    };
+    let entries = vec![
+        entry(
+            "tatupeba",
+            "0.1.0-dev.88",
+            "t-linux-amd64.tar.gz",
+            "linux-amd64",
+        ),
+        entry(
+            "tatupeba",
+            "0.1.0-dev.88",
+            "t-linux-arm64.tar.gz",
+            "linux-arm64",
+        ),
+        // Sem plataforma declarada: deriva do nome do arquivo.
+        entry("tatupeba", "0.1.0-dev.88", "t-windows-amd64.zip", ""),
+        // Outro app e outra versão não entram no conjunto.
+        entry(
+            "banca",
+            "0.1.0-dev.88",
+            "b-linux-amd64.tar.gz",
+            "linux-amd64",
+        ),
+        entry(
+            "tatupeba",
+            "0.1.0-dev.87",
+            "t-windows-amd64.zip",
+            "windows-amd64",
+        ),
+    ];
+
+    let platforms =
+        gossnab::convergence::delivered_platforms_for(&entries, "tatupeba", "0.1.0-dev.88");
+    let expected: HashSet<String> = ["linux-amd64", "linux-arm64", "windows-amd64"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    assert_eq!(platforms, expected);
+
+    // App sem entradas: conjunto vazio (nada provado).
+    assert!(
+        gossnab::convergence::delivered_platforms_for(&entries, "lauda", "0.1.0-dev.88").is_empty()
+    );
+}
+
 // ---------------------------------------------------------------------------
 // (b) Elegibilidade: success parcial volta a ser elegível; completo, não
 // ---------------------------------------------------------------------------

@@ -57,6 +57,28 @@ pub fn banca_platform_for_file(file_name: &str) -> &'static str {
     }
 }
 
+/// Plataformas entregues de um pacote segundo o catálogo da Banca
+/// (Ticket #103): o conjunto das plataformas das entradas daquele
+/// app+versão — a declarada na entrada; quando a entrada não declara,
+/// deriva do nome do arquivo pela mesma regra do Kombinat.
+pub fn delivered_platforms_for(
+    entries: &[crate::forges::BancaCatalogEntry],
+    app: &str,
+    version: &str,
+) -> HashSet<String> {
+    entries
+        .iter()
+        .filter(|e| e.app == app && e.version == version)
+        .map(|e| {
+            if e.platform.is_empty() {
+                banca_platform_for_file(&e.file_name).to_string()
+            } else {
+                e.platform.clone()
+            }
+        })
+        .collect()
+}
+
 /// Prova de completude de uma entrega (Ticket #103): o catálogo da
 /// Banca guarda **uma entrada por (app, versão, plataforma)** — o
 /// upsert do Kombinat substitui a entrada quando o pacote e o binário
@@ -291,17 +313,8 @@ pub fn reconcile_forge_packages(
                     let expected = deliverable_package_files(&files);
                     // O catálogo guarda uma entrada por plataforma:
                     // a prova é a cobertura das plataformas esperadas.
-                    let delivered_platforms: HashSet<String> = entries
-                        .iter()
-                        .filter(|e| e.app == pkg.name && e.version == pkg.version)
-                        .map(|e| {
-                            if e.platform.is_empty() {
-                                banca_platform_for_file(&e.file_name).to_string()
-                            } else {
-                                e.platform.clone()
-                            }
-                        })
-                        .collect();
+                    let delivered_platforms =
+                        delivered_platforms_for(entries, &pkg.name, &pkg.version);
                     let complete = is_delivery_complete(&expected, &delivered_platforms);
                     if !complete {
                         eprintln!(
