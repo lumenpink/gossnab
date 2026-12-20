@@ -377,11 +377,12 @@ forma aprovada dele, e repo que o altera à mão sai do contrato.
 - **Gatilho:** `if: success()` — CI que não fechou verde inteira
   não notifica.
 - **Manifesto por descritores:** cada job que produz artefato
-  publica, como artefato de workflow, um descritor
-  `descriptor-<nome>.json` com os campos do manifesto (`type`,
-  `name`, `version`, `location`, `digest`). O `notify` baixa todos
+  publica um artefato de workflow nomeado `descriptor-<nome>`,
+  contendo um JSON com os campos do manifesto (`type`, `name`,
+  `version`, `location`, `digest`). O `notify` baixa todos
   os descritores (`actions/download-artifact`, padrão
-  `descriptor-*`, mesclados) e monta o `ci-manifest.json` com `jq`:
+  `descriptor-*`, mesclados num diretório só) e monta o
+  `ci-manifest.json` com `jq` sobre os JSONs baixados:
   `{repo, sha, artifacts: [...]}` — `repo` de `github.repository`,
   `sha` de `github.sha`. Sem descritores, não há artefato a
   entregar: os passos de publicação e envio não rodam (o receptor
