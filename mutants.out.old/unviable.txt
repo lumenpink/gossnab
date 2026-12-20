@@ -1,0 +1,1 @@
+src/github_webhook.rs:464:5: replace parse_ci_ready_notification -> Result<CiReadyFacts, String> with Ok(Default::default())

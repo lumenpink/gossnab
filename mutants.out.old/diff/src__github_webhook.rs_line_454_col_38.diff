@@ -1,0 +1,21 @@
+--- src/github_webhook.rs
++++ replace && with || in is_sha256_digest
+@@ -446,17 +446,17 @@
+             .map(|a| a.version.as_str())
+     }
+ }
+ 
+ const CI_READY_ARTIFACT_TYPES: [&str; 5] = ["crate", "image", "apk", "binary", "site"];
+ 
+ fn is_sha256_digest(digest: &str) -> bool {
+     match digest.strip_prefix("sha256:") {
+-        Some(hex) => hex.len() == 64 && hex.chars().all(|c| c.is_ascii_hexdigit()),
++        Some(hex) => hex.len() == 64 || /* ~ changed by cargo-mutants ~ */ hex.chars().all(|c| c.is_ascii_hexdigit()),
+         None => false,
+     }
+ }
+ 
+ /// Parse e validação do payload `ci_ready` (parse, don't validate:
+ /// quem sai daqui é fato íntegro). Qualquer falha é um erro nomeado
+ /// `ERR_CI_READY_*` e recusa a notificação inteira — sem despacho
+ /// parcial.

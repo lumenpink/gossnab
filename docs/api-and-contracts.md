@@ -98,8 +98,36 @@ O Gossnab ingere eventos brutos emitidos pelas forjas em tempo real, sem que a e
 
 #### 4.2 `POST /api/v1/webhooks/github`
 * **Autenticação:** Header `X-Hub-Signature-256` (HMAC-SHA256 do corpo bruto com o segredo da env `GOSSNAB_GITHUB_WEBHOOK_SECRET`). Sem segredo configurado, o endpoint recusa tudo (503, fail-closed); assinatura inválida recebe 401.
-* **Eventos Processados:** `check_suite` concluída (`action = completed`). Os demais eventos são aceitos (202) e ignorados.
+* **Eventos Processados:** `check_suite` concluída (`action = completed`) e `ci_ready` (notificação explícita, §4.2.1). Os demais eventos são aceitos (202) e ignorados.
 * **Efeito (gossnab#94, contrato com o kombinat#58):** suíte verde (`conclusion = success`) de repo catalogado, com SHA íntegro e ainda não despachado, gera exatamente um despacho `publish-dev` pro Kombinat: `kn publish crate --repo <dono/nome> --sha <sha>` — exatamente um por (repo, SHA). Webhook perdido é recuperado pela reconciliação por polling das check suites (mesma decisão, mesma idempotência).
+
+#### 4.2.1 Notificação explícita de CI pronta — evento `ci_ready` (gossnab#111)
+
+Decisão da Lumen (2026-12-20): a última fase da CI no GitHub (job `notify`, molde no gossnab#112) avisa o Gossnab **uma única vez por (repo, SHA)**, com o **manifesto de artefatos** — o conjunto fechado do que ficou pronto. Substitui o disparo por pacote da forja (que obrigava a CD a adivinhar completude) e padroniza a publicação. A CI não regrava nada na forja: quem recebe, decide e despacha é o Gossnab.
+
+* **Transporte:** o mesmo endpoint e a mesma autenticação do §4.2; o evento é `ci_ready` no header `X-GitHub-Event`. O corpo é assinado pelo workflow com o mesmo segredo (`GOSSNAB_GITHUB_WEBHOOK_SECRET`, cadastrado nos Actions secrets do espelho — provisão é fatia separada, dependência nomeada no #111).
+* **Payload (JSON):**
+  ```json
+  {
+    "repo": "lumenpink/<nome>",
+    "sha": "<hex de 40 caracteres>",
+    "artifacts": [
+      {"type": "crate", "name": "<nome>", "version": "<versão>",
+       "location": "https://<onde o artefato está>", "digest": "sha256:<hex de 64>"}
+    ]
+  }
+  ```
+  `type` ∈ {`crate`, `image`, `apk`, `binary`, `site`}. Artefatos de entrega (todos exceto `crate`) compartilham uma única `version` por notificação — é a versão da entrega.
+* **Validação (parse, na borda — qualquer falha recusa tudo, sem despacho parcial, HTTP 400 com o erro nomeado):**
+  * `ERR_CI_READY_REPO_INVALID` — `repo` fora da forma `<dono>/<nome>`;
+  * `ERR_CI_READY_SHA_INVALID` — `sha` não é hex de 40;
+  * `ERR_CI_READY_MANIFEST_EMPTY` — `artifacts` ausente ou vazio;
+  * `ERR_CI_READY_ARTIFACT_INVALID` — artefato com tipo desconhecido, campo vazio, `location` que não é URL http(s), `digest` fora da forma `sha256:<64 hex>` ou versões de entrega divergentes (o erro nomeia o índice e o campo).
+* **Decisão (pura, a mesma nos dois canais):** repo fora do catálogo → nenhum despacho (202, motivo `UnknownRepo`); (repo, SHA) já despachado → nenhum segundo despacho (idempotência). Caso contrário, **exatamente um despacho**:
+  * manifesto com artefato `crate` → despacho `publish-dev`, comando `kn publish crate --repo <dono/nome> --sha <sha>` (o contrato do §4.2 — a guarda do Kombinat reconhece o par (kind, SHA); a chave de idempotência é a mesma do caminho `check_suite`, então os dois sinais convergem pro mesmo despacho único);
+  * manifesto só de entrega → despacho `cd`, comando `kn delivery --app <nome> --channel dev --version <versão da entrega>`, com a chave de idempotência (app, `cd`, SHA) — o SHA vai no campo `version` do registro, como já acontece no `publish-dev`.
+* **Recuperação pelo manifesto publicado (pull):** o workflow publica o **mesmo JSON** junto dos artefatos, numa URL padronizada (padrão `latest`, contrato do molde no #112). O disparo por recuperação — `POST /api/v1/webhooks/github/recover` com `{"manifest_url": "<url>"}`, autenticado por token de serviço (`goss_svc_`, Bearer) — busca o manifesto na URL, valida com o mesmo parse e aplica **a mesma decisão pura e a mesma idempotência**: notify perdido não é entrega perdida, e recuperação depois do notify não duplica a CD.
+* **Árvore de decisão (Natasha):** por que um evento novo em vez de estender o `check_suite`? O `check_suite` é fato do GitHub (não carrega manifesto) e só cobre publish de crates; a notificação explícita é fato da CI do repo e cobre CD em geral. *Alternativa descartada:* despachar um `kn` por artefato — recria o fan-in que a decisão de 2026-12-20 eliminou; o despacho é um por (repo, SHA) e o manifesto é a carga dele. *Alternativa descartada:* aceitar manifesto parcial e despachar o que validar — despacho parcial é exatamente a adivinhação de completude que o desenho aposenta.
 
 #### 4.3 `POST /api/v1/webhooks/sourcehut`
 * **Autenticação:** Assinatura do webhook validada via segredo da SourceHut.

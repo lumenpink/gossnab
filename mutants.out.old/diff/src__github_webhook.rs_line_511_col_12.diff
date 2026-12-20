@@ -1,0 +1,21 @@
+--- src/github_webhook.rs
++++ delete ! in parse_ci_ready_notification
+@@ -503,17 +503,17 @@
+         if version.is_empty() {
+             return Err(invalid("version"));
+         }
+         let location = item["location"].as_str().unwrap_or("");
+         if !(location.starts_with("https://") || location.starts_with("http://")) {
+             return Err(invalid("location"));
+         }
+         let digest = item["digest"].as_str().unwrap_or("");
+-        if !is_sha256_digest(digest) {
++        if  /* ~ changed by cargo-mutants ~ */is_sha256_digest(digest) {
+             return Err(invalid("digest"));
+         }
+         if artifact_type != "crate" {
+             match &delivery_version {
+                 None => delivery_version = Some(version.to_string()),
+                 Some(v) if v != version => return Err(invalid("version")),
+                 _ => {}
+             }

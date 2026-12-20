@@ -1,0 +1,21 @@
+--- src/github_webhook.rs
++++ replace || with && in parse_ci_ready_notification
+@@ -461,17 +461,17 @@
+ /// `ERR_CI_READY_*` e recusa a notificação inteira — sem despacho
+ /// parcial.
+ pub fn parse_ci_ready_notification(payload: &serde_json::Value) -> Result<CiReadyFacts, String> {
+     let full_name = payload["repo"].as_str().unwrap_or("");
+     let Some((owner, repo)) = full_name.split_once('/') else {
+         return Err("ERR_CI_READY_REPO_INVALID".to_string());
+     };
+     if owner.is_empty()
+-        || repo.is_empty()
++        && /* ~ changed by cargo-mutants ~ */ repo.is_empty()
+         || repo.contains('/')
+         || full_name.chars().any(char::is_whitespace)
+     {
+         return Err("ERR_CI_READY_REPO_INVALID".to_string());
+     }
+     let sha = payload["sha"].as_str().unwrap_or("");
+     if !is_full_sha(sha) {
+         return Err("ERR_CI_READY_SHA_INVALID".to_string());

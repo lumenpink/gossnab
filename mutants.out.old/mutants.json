@@ -1,0 +1,578 @@
+[
+  {
+    "diff": "--- src/github_webhook.rs\n+++ replace is_sha256_digest -> bool with true\n@@ -445,20 +445,17 @@\n             .find(|a| a.artifact_type != \"crate\")\n             .map(|a| a.version.as_str())\n     }\n }\n \n const CI_READY_ARTIFACT_TYPES: [&str; 5] = [\"crate\", \"image\", \"apk\", \"binary\", \"site\"];\n \n fn is_sha256_digest(digest: &str) -> bool {\n-    match digest.strip_prefix(\"sha256:\") {\n-        Some(hex) => hex.len() == 64 && hex.chars().all(|c| c.is_ascii_hexdigit()),\n-        None => false,\n-    }\n+    true /* ~ changed by cargo-mutants ~ */\n }\n \n /// Parse e validação do payload `ci_ready` (parse, don't validate:\n /// quem sai daqui é fato íntegro). Qualquer falha é um erro nomeado\n /// `ERR_CI_READY_*` e recusa a notificação inteira — sem despacho\n /// parcial.\n pub fn parse_ci_ready_notification(payload: &serde_json::Value) -> Result<CiReadyFacts, String> {\n     let full_name = payload[\"repo\"].as_str().unwrap_or(\"\");\n",
+    "file": "src/github_webhook.rs",
+    "function": {
+      "function_name": "is_sha256_digest",
+      "return_type": "-> bool",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 457
+        },
+        "start": {
+          "column": 1,
+          "line": 452
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "src/github_webhook.rs:453:5: replace is_sha256_digest -> bool with true",
+    "package": "gossnab",
+    "replacement": "true",
+    "span": {
+      "end": {
+        "column": 6,
+        "line": 456
+      },
+      "start": {
+        "column": 5,
+        "line": 453
+      }
+    }
+  },
+  {
+    "diff": "--- src/github_webhook.rs\n+++ replace is_sha256_digest -> bool with false\n@@ -445,20 +445,17 @@\n             .find(|a| a.artifact_type != \"crate\")\n             .map(|a| a.version.as_str())\n     }\n }\n \n const CI_READY_ARTIFACT_TYPES: [&str; 5] = [\"crate\", \"image\", \"apk\", \"binary\", \"site\"];\n \n fn is_sha256_digest(digest: &str) -> bool {\n-    match digest.strip_prefix(\"sha256:\") {\n-        Some(hex) => hex.len() == 64 && hex.chars().all(|c| c.is_ascii_hexdigit()),\n-        None => false,\n-    }\n+    false /* ~ changed by cargo-mutants ~ */\n }\n \n /// Parse e validação do payload `ci_ready` (parse, don't validate:\n /// quem sai daqui é fato íntegro). Qualquer falha é um erro nomeado\n /// `ERR_CI_READY_*` e recusa a notificação inteira — sem despacho\n /// parcial.\n pub fn parse_ci_ready_notification(payload: &serde_json::Value) -> Result<CiReadyFacts, String> {\n     let full_name = payload[\"repo\"].as_str().unwrap_or(\"\");\n",
+    "file": "src/github_webhook.rs",
+    "function": {
+      "function_name": "is_sha256_digest",
+      "return_type": "-> bool",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 457
+        },
+        "start": {
+          "column": 1,
+          "line": 452
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "src/github_webhook.rs:453:5: replace is_sha256_digest -> bool with false",
+    "package": "gossnab",
+    "replacement": "false",
+    "span": {
+      "end": {
+        "column": 6,
+        "line": 456
+      },
+      "start": {
+        "column": 5,
+        "line": 453
+      }
+    }
+  },
+  {
+    "diff": "--- src/github_webhook.rs\n+++ replace && with || in is_sha256_digest\n@@ -446,17 +446,17 @@\n             .map(|a| a.version.as_str())\n     }\n }\n \n const CI_READY_ARTIFACT_TYPES: [&str; 5] = [\"crate\", \"image\", \"apk\", \"binary\", \"site\"];\n \n fn is_sha256_digest(digest: &str) -> bool {\n     match digest.strip_prefix(\"sha256:\") {\n-        Some(hex) => hex.len() == 64 && hex.chars().all(|c| c.is_ascii_hexdigit()),\n+        Some(hex) => hex.len() == 64 || /* ~ changed by cargo-mutants ~ */ hex.chars().all(|c| c.is_ascii_hexdigit()),\n         None => false,\n     }\n }\n \n /// Parse e validação do payload `ci_ready` (parse, don't validate:\n /// quem sai daqui é fato íntegro). Qualquer falha é um erro nomeado\n /// `ERR_CI_READY_*` e recusa a notificação inteira — sem despacho\n /// parcial.\n",
+    "file": "src/github_webhook.rs",
+    "function": {
+      "function_name": "is_sha256_digest",
+      "return_type": "-> bool",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 457
+        },
+        "start": {
+          "column": 1,
+          "line": 452
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "src/github_webhook.rs:454:38: replace && with || in is_sha256_digest",
+    "package": "gossnab",
+    "replacement": "||",
+    "span": {
+      "end": {
+        "column": 40,
+        "line": 454
+      },
+      "start": {
+        "column": 38,
+        "line": 454
+      }
+    }
+  },
+  {
+    "diff": "--- src/github_webhook.rs\n+++ replace == with != in is_sha256_digest\n@@ -446,17 +446,17 @@\n             .map(|a| a.version.as_str())\n     }\n }\n \n const CI_READY_ARTIFACT_TYPES: [&str; 5] = [\"crate\", \"image\", \"apk\", \"binary\", \"site\"];\n \n fn is_sha256_digest(digest: &str) -> bool {\n     match digest.strip_prefix(\"sha256:\") {\n-        Some(hex) => hex.len() == 64 && hex.chars().all(|c| c.is_ascii_hexdigit()),\n+        Some(hex) => hex.len() != /* ~ changed by cargo-mutants ~ */ 64 && hex.chars().all(|c| c.is_ascii_hexdigit()),\n         None => false,\n     }\n }\n \n /// Parse e validação do payload `ci_ready` (parse, don't validate:\n /// quem sai daqui é fato íntegro). Qualquer falha é um erro nomeado\n /// `ERR_CI_READY_*` e recusa a notificação inteira — sem despacho\n /// parcial.\n",
+    "file": "src/github_webhook.rs",
+    "function": {
+      "function_name": "is_sha256_digest",
+      "return_type": "-> bool",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 457
+        },
+        "start": {
+          "column": 1,
+          "line": 452
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "src/github_webhook.rs:454:32: replace == with != in is_sha256_digest",
+    "package": "gossnab",
+    "replacement": "!=",
+    "span": {
+      "end": {
+        "column": 34,
+        "line": 454
+      },
+      "start": {
+        "column": 32,
+        "line": 454
+      }
+    }
+  },
+  {
+    "diff": "--- src/github_webhook.rs\n+++ replace parse_ci_ready_notification -> Result<CiReadyFacts, String> with Ok(Default::default())\n@@ -456,88 +456,17 @@\n     }\n }\n \n /// Parse e validação do payload `ci_ready` (parse, don't validate:\n /// quem sai daqui é fato íntegro). Qualquer falha é um erro nomeado\n /// `ERR_CI_READY_*` e recusa a notificação inteira — sem despacho\n /// parcial.\n pub fn parse_ci_ready_notification(payload: &serde_json::Value) -> Result<CiReadyFacts, String> {\n-    let full_name = payload[\"repo\"].as_str().unwrap_or(\"\");\n-    let Some((owner, repo)) = full_name.split_once('/') else {\n-        return Err(\"ERR_CI_READY_REPO_INVALID\".to_string());\n-    };\n-    if owner.is_empty()\n-        || repo.is_empty()\n-        || repo.contains('/')\n-        || full_name.chars().any(char::is_whitespace)\n-    {\n-        return Err(\"ERR_CI_READY_REPO_INVALID\".to_string());\n-    }\n-    let sha = payload[\"sha\"].as_str().unwrap_or(\"\");\n-    if !is_full_sha(sha) {\n-        return Err(\"ERR_CI_READY_SHA_INVALID\".to_string());\n-    }\n-    let Some(items) = payload[\"artifacts\"].as_array() else {\n-        return Err(\"ERR_CI_READY_MANIFEST_EMPTY\".to_string());\n-    };\n-    if items.is_empty() {\n-        return Err(\"ERR_CI_READY_MANIFEST_EMPTY\".to_string());\n-    }\n-    let mut artifacts = Vec::new();\n-    let mut delivery_version: Option<String> = None;\n-    for (i, item) in items.iter().enumerate() {\n-        let invalid = |campo: &str| {\n-            format!(\n-                \"ERR_CI_READY_ARTIFACT_INVALID: artefato {} com {} inválido\",\n-                i, campo\n-            )\n-        };\n-        let artifact_type = item[\"type\"].as_str().unwrap_or(\"\");\n-        if !CI_READY_ARTIFACT_TYPES.contains(&artifact_type) {\n-            return Err(invalid(\"type\"));\n-        }\n-        let name = item[\"name\"].as_str().unwrap_or(\"\");\n-        if name.is_empty() {\n-            return Err(invalid(\"name\"));\n-        }\n-        let version = item[\"version\"].as_str().unwrap_or(\"\");\n-        if version.is_empty() {\n-            return Err(invalid(\"version\"));\n-        }\n-        let location = item[\"location\"].as_str().unwrap_or(\"\");\n-        if !(location.starts_with(\"https://\") || location.starts_with(\"http://\")) {\n-            return Err(invalid(\"location\"));\n-        }\n-        let digest = item[\"digest\"].as_str().unwrap_or(\"\");\n-        if !is_sha256_digest(digest) {\n-            return Err(invalid(\"digest\"));\n-        }\n-        if artifact_type != \"crate\" {\n-            match &delivery_version {\n-                None => delivery_version = Some(version.to_string()),\n-                Some(v) if v != version => return Err(invalid(\"version\")),\n-                _ => {}\n-            }\n-        }\n-        artifacts.push(ArtifactEntry {\n-            artifact_type: artifact_type.to_string(),\n-            name: name.to_string(),\n-            version: version.to_string(),\n-            location: location.to_string(),\n-            digest: digest.to_string(),\n-        });\n-    }\n-    Ok(CiReadyFacts {\n-        repo_full_name: full_name.to_string(),\n-        owner: owner.to_string(),\n-        repo: repo.to_string(),\n-        sha: sha.to_string(),\n-        artifacts,\n-    })\n+    Ok(Default::default()) /* ~ changed by cargo-mutants ~ */\n }\n \n /// Decisão sobre uma notificação `ci_ready`: um despacho ou ignorar.\n #[derive(Debug, Clone, PartialEq, Eq)]\n pub enum CiReadyDecision {\n     Dispatch {\n         app: String,\n         kind: String,\n",
+    "file": "src/github_webhook.rs",
+    "function": {
+      "function_name": "parse_ci_ready_notification",
+      "return_type": "-> Result<CiReadyFacts, String>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 536
+        },
+        "start": {
+          "column": 1,
+          "line": 459
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "src/github_webhook.rs:464:5: replace parse_ci_ready_notification -> Result<CiReadyFacts, String> with Ok(Default::default())",
+    "package": "gossnab",
+    "replacement": "Ok(Default::default())",
+    "span": {
+      "end": {
+        "column": 7,
+        "line": 535
+      },
+      "start": {
+        "column": 5,
+        "line": 464
+      }
+    }
+  },
+  {
+    "diff": "--- src/github_webhook.rs\n+++ replace || with && in parse_ci_ready_notification\n@@ -463,17 +463,17 @@\n pub fn parse_ci_ready_notification(payload: &serde_json::Value) -> Result<CiReadyFacts, String> {\n     let full_name = payload[\"repo\"].as_str().unwrap_or(\"\");\n     let Some((owner, repo)) = full_name.split_once('/') else {\n         return Err(\"ERR_CI_READY_REPO_INVALID\".to_string());\n     };\n     if owner.is_empty()\n         || repo.is_empty()\n         || repo.contains('/')\n-        || full_name.chars().any(char::is_whitespace)\n+        && /* ~ changed by cargo-mutants ~ */ full_name.chars().any(char::is_whitespace)\n     {\n         return Err(\"ERR_CI_READY_REPO_INVALID\".to_string());\n     }\n     let sha = payload[\"sha\"].as_str().unwrap_or(\"\");\n     if !is_full_sha(sha) {\n         return Err(\"ERR_CI_READY_SHA_INVALID\".to_string());\n     }\n     let Some(items) = payload[\"artifacts\"].as_array() else {\n",
+    "file": "src/github_webhook.rs",
+    "function": {
+      "function_name": "parse_ci_ready_notification",
+      "return_type": "-> Result<CiReadyFacts, String>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 536
+        },
+        "start": {
+          "column": 1,
+          "line": 459
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "src/github_webhook.rs:471:9: replace || with && in parse_ci_ready_notification",
+    "package": "gossnab",
+    "replacement": "&&",
+    "span": {
+      "end": {
+        "column": 11,
+        "line": 471
+      },
+      "start": {
+        "column": 9,
+        "line": 471
+      }
+    }
+  },
+  {
+    "diff": "--- src/github_webhook.rs\n+++ replace || with && in parse_ci_ready_notification\n@@ -462,17 +462,17 @@\n /// parcial.\n pub fn parse_ci_ready_notification(payload: &serde_json::Value) -> Result<CiReadyFacts, String> {\n     let full_name = payload[\"repo\"].as_str().unwrap_or(\"\");\n     let Some((owner, repo)) = full_name.split_once('/') else {\n         return Err(\"ERR_CI_READY_REPO_INVALID\".to_string());\n     };\n     if owner.is_empty()\n         || repo.is_empty()\n-        || repo.contains('/')\n+        && /* ~ changed by cargo-mutants ~ */ repo.contains('/')\n         || full_name.chars().any(char::is_whitespace)\n     {\n         return Err(\"ERR_CI_READY_REPO_INVALID\".to_string());\n     }\n     let sha = payload[\"sha\"].as_str().unwrap_or(\"\");\n     if !is_full_sha(sha) {\n         return Err(\"ERR_CI_READY_SHA_INVALID\".to_string());\n     }\n",
+    "file": "src/github_webhook.rs",
+    "function": {
+      "function_name": "parse_ci_ready_notification",
+      "return_type": "-> Result<CiReadyFacts, String>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 536
+        },
+        "start": {
+          "column": 1,
+          "line": 459
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "src/github_webhook.rs:470:9: replace || with && in parse_ci_ready_notification",
+    "package": "gossnab",
+    "replacement": "&&",
+    "span": {
+      "end": {
+        "column": 11,
+        "line": 470
+      },
+      "start": {
+        "column": 9,
+        "line": 470
+      }
+    }
+  },
+  {
+    "diff": "--- src/github_webhook.rs\n+++ replace || with && in parse_ci_ready_notification\n@@ -461,17 +461,17 @@\n /// `ERR_CI_READY_*` e recusa a notificação inteira — sem despacho\n /// parcial.\n pub fn parse_ci_ready_notification(payload: &serde_json::Value) -> Result<CiReadyFacts, String> {\n     let full_name = payload[\"repo\"].as_str().unwrap_or(\"\");\n     let Some((owner, repo)) = full_name.split_once('/') else {\n         return Err(\"ERR_CI_READY_REPO_INVALID\".to_string());\n     };\n     if owner.is_empty()\n-        || repo.is_empty()\n+        && /* ~ changed by cargo-mutants ~ */ repo.is_empty()\n         || repo.contains('/')\n         || full_name.chars().any(char::is_whitespace)\n     {\n         return Err(\"ERR_CI_READY_REPO_INVALID\".to_string());\n     }\n     let sha = payload[\"sha\"].as_str().unwrap_or(\"\");\n     if !is_full_sha(sha) {\n         return Err(\"ERR_CI_READY_SHA_INVALID\".to_string());\n",
+    "file": "src/github_webhook.rs",
+    "function": {
+      "function_name": "parse_ci_ready_notification",
+      "return_type": "-> Result<CiReadyFacts, String>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 536
+        },
+        "start": {
+          "column": 1,
+          "line": 459
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "src/github_webhook.rs:469:9: replace || with && in parse_ci_ready_notification",
+    "package": "gossnab",
+    "replacement": "&&",
+    "span": {
+      "end": {
+        "column": 11,
+        "line": 469
+      },
+      "start": {
+        "column": 9,
+        "line": 469
+      }
+    }
+  },
+  {
+    "diff": "--- src/github_webhook.rs\n+++ delete ! in parse_ci_ready_notification\n@@ -468,17 +468,17 @@\n     if owner.is_empty()\n         || repo.is_empty()\n         || repo.contains('/')\n         || full_name.chars().any(char::is_whitespace)\n     {\n         return Err(\"ERR_CI_READY_REPO_INVALID\".to_string());\n     }\n     let sha = payload[\"sha\"].as_str().unwrap_or(\"\");\n-    if !is_full_sha(sha) {\n+    if  /* ~ changed by cargo-mutants ~ */is_full_sha(sha) {\n         return Err(\"ERR_CI_READY_SHA_INVALID\".to_string());\n     }\n     let Some(items) = payload[\"artifacts\"].as_array() else {\n         return Err(\"ERR_CI_READY_MANIFEST_EMPTY\".to_string());\n     };\n     if items.is_empty() {\n         return Err(\"ERR_CI_READY_MANIFEST_EMPTY\".to_string());\n     }\n",
+    "file": "src/github_webhook.rs",
+    "function": {
+      "function_name": "parse_ci_ready_notification",
+      "return_type": "-> Result<CiReadyFacts, String>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 536
+        },
+        "start": {
+          "column": 1,
+          "line": 459
+        }
+      }
+    },
+    "genre": "UnaryOperator",
+    "name": "src/github_webhook.rs:476:8: delete ! in parse_ci_ready_notification",
+    "package": "gossnab",
+    "replacement": "",
+    "span": {
+      "end": {
+        "column": 9,
+        "line": 476
+      },
+      "start": {
+        "column": 8,
+        "line": 476
+      }
+    }
+  },
+  {
+    "diff": "--- src/github_webhook.rs\n+++ delete ! in parse_ci_ready_notification\n@@ -487,17 +487,17 @@\n     for (i, item) in items.iter().enumerate() {\n         let invalid = |campo: &str| {\n             format!(\n                 \"ERR_CI_READY_ARTIFACT_INVALID: artefato {} com {} inválido\",\n                 i, campo\n             )\n         };\n         let artifact_type = item[\"type\"].as_str().unwrap_or(\"\");\n-        if !CI_READY_ARTIFACT_TYPES.contains(&artifact_type) {\n+        if  /* ~ changed by cargo-mutants ~ */CI_READY_ARTIFACT_TYPES.contains(&artifact_type) {\n             return Err(invalid(\"type\"));\n         }\n         let name = item[\"name\"].as_str().unwrap_or(\"\");\n         if name.is_empty() {\n             return Err(invalid(\"name\"));\n         }\n         let version = item[\"version\"].as_str().unwrap_or(\"\");\n         if version.is_empty() {\n",
+    "file": "src/github_webhook.rs",
+    "function": {
+      "function_name": "parse_ci_ready_notification",
+      "return_type": "-> Result<CiReadyFacts, String>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 536
+        },
+        "start": {
+          "column": 1,
+          "line": 459
+        }
+      }
+    },
+    "genre": "UnaryOperator",
+    "name": "src/github_webhook.rs:495:12: delete ! in parse_ci_ready_notification",
+    "package": "gossnab",
+    "replacement": "",
+    "span": {
+      "end": {
+        "column": 13,
+        "line": 495
+      },
+      "start": {
+        "column": 12,
+        "line": 495
+      }
+    }
+  },
+  {
+    "diff": "--- src/github_webhook.rs\n+++ delete ! in parse_ci_ready_notification\n@@ -499,17 +499,17 @@\n         if name.is_empty() {\n             return Err(invalid(\"name\"));\n         }\n         let version = item[\"version\"].as_str().unwrap_or(\"\");\n         if version.is_empty() {\n             return Err(invalid(\"version\"));\n         }\n         let location = item[\"location\"].as_str().unwrap_or(\"\");\n-        if !(location.starts_with(\"https://\") || location.starts_with(\"http://\")) {\n+        if  /* ~ changed by cargo-mutants ~ */(location.starts_with(\"https://\") || location.starts_with(\"http://\")) {\n             return Err(invalid(\"location\"));\n         }\n         let digest = item[\"digest\"].as_str().unwrap_or(\"\");\n         if !is_sha256_digest(digest) {\n             return Err(invalid(\"digest\"));\n         }\n         if artifact_type != \"crate\" {\n             match &delivery_version {\n",
+    "file": "src/github_webhook.rs",
+    "function": {
+      "function_name": "parse_ci_ready_notification",
+      "return_type": "-> Result<CiReadyFacts, String>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 536
+        },
+        "start": {
+          "column": 1,
+          "line": 459
+        }
+      }
+    },
+    "genre": "UnaryOperator",
+    "name": "src/github_webhook.rs:507:12: delete ! in parse_ci_ready_notification",
+    "package": "gossnab",
+    "replacement": "",
+    "span": {
+      "end": {
+        "column": 13,
+        "line": 507
+      },
+      "start": {
+        "column": 12,
+        "line": 507
+      }
+    }
+  },
+  {
+    "diff": "--- src/github_webhook.rs\n+++ replace || with && in parse_ci_ready_notification\n@@ -499,17 +499,17 @@\n         if name.is_empty() {\n             return Err(invalid(\"name\"));\n         }\n         let version = item[\"version\"].as_str().unwrap_or(\"\");\n         if version.is_empty() {\n             return Err(invalid(\"version\"));\n         }\n         let location = item[\"location\"].as_str().unwrap_or(\"\");\n-        if !(location.starts_with(\"https://\") || location.starts_with(\"http://\")) {\n+        if !(location.starts_with(\"https://\") && /* ~ changed by cargo-mutants ~ */ location.starts_with(\"http://\")) {\n             return Err(invalid(\"location\"));\n         }\n         let digest = item[\"digest\"].as_str().unwrap_or(\"\");\n         if !is_sha256_digest(digest) {\n             return Err(invalid(\"digest\"));\n         }\n         if artifact_type != \"crate\" {\n             match &delivery_version {\n",
+    "file": "src/github_webhook.rs",
+    "function": {
+      "function_name": "parse_ci_ready_notification",
+      "return_type": "-> Result<CiReadyFacts, String>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 536
+        },
+        "start": {
+          "column": 1,
+          "line": 459
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "src/github_webhook.rs:507:47: replace || with && in parse_ci_ready_notification",
+    "package": "gossnab",
+    "replacement": "&&",
+    "span": {
+      "end": {
+        "column": 49,
+        "line": 507
+      },
+      "start": {
+        "column": 47,
+        "line": 507
+      }
+    }
+  },
+  {
+    "diff": "--- src/github_webhook.rs\n+++ delete ! in parse_ci_ready_notification\n@@ -503,17 +503,17 @@\n         if version.is_empty() {\n             return Err(invalid(\"version\"));\n         }\n         let location = item[\"location\"].as_str().unwrap_or(\"\");\n         if !(location.starts_with(\"https://\") || location.starts_with(\"http://\")) {\n             return Err(invalid(\"location\"));\n         }\n         let digest = item[\"digest\"].as_str().unwrap_or(\"\");\n-        if !is_sha256_digest(digest) {\n+        if  /* ~ changed by cargo-mutants ~ */is_sha256_digest(digest) {\n             return Err(invalid(\"digest\"));\n         }\n         if artifact_type != \"crate\" {\n             match &delivery_version {\n                 None => delivery_version = Some(version.to_string()),\n                 Some(v) if v != version => return Err(invalid(\"version\")),\n                 _ => {}\n             }\n",
+    "file": "src/github_webhook.rs",
+    "function": {
+      "function_name": "parse_ci_ready_notification",
+      "return_type": "-> Result<CiReadyFacts, String>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 536
+        },
+        "start": {
+          "column": 1,
+          "line": 459
+        }
+      }
+    },
+    "genre": "UnaryOperator",
+    "name": "src/github_webhook.rs:511:12: delete ! in parse_ci_ready_notification",
+    "package": "gossnab",
+    "replacement": "",
+    "span": {
+      "end": {
+        "column": 13,
+        "line": 511
+      },
+      "start": {
+        "column": 12,
+        "line": 511
+      }
+    }
+  },
+  {
+    "diff": "--- src/github_webhook.rs\n+++ replace != with == in parse_ci_ready_notification\n@@ -506,17 +506,17 @@\n         let location = item[\"location\"].as_str().unwrap_or(\"\");\n         if !(location.starts_with(\"https://\") || location.starts_with(\"http://\")) {\n             return Err(invalid(\"location\"));\n         }\n         let digest = item[\"digest\"].as_str().unwrap_or(\"\");\n         if !is_sha256_digest(digest) {\n             return Err(invalid(\"digest\"));\n         }\n-        if artifact_type != \"crate\" {\n+        if artifact_type == /* ~ changed by cargo-mutants ~ */ \"crate\" {\n             match &delivery_version {\n                 None => delivery_version = Some(version.to_string()),\n                 Some(v) if v != version => return Err(invalid(\"version\")),\n                 _ => {}\n             }\n         }\n         artifacts.push(ArtifactEntry {\n             artifact_type: artifact_type.to_string(),\n",
+    "file": "src/github_webhook.rs",
+    "function": {
+      "function_name": "parse_ci_ready_notification",
+      "return_type": "-> Result<CiReadyFacts, String>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 536
+        },
+        "start": {
+          "column": 1,
+          "line": 459
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "src/github_webhook.rs:514:26: replace != with == in parse_ci_ready_notification",
+    "package": "gossnab",
+    "replacement": "==",
+    "span": {
+      "end": {
+        "column": 28,
+        "line": 514
+      },
+      "start": {
+        "column": 26,
+        "line": 514
+      }
+    }
+  },
+  {
+    "diff": "--- src/github_webhook.rs\n+++ delete match arm None in parse_ci_ready_notification\n@@ -508,17 +508,17 @@\n             return Err(invalid(\"location\"));\n         }\n         let digest = item[\"digest\"].as_str().unwrap_or(\"\");\n         if !is_sha256_digest(digest) {\n             return Err(invalid(\"digest\"));\n         }\n         if artifact_type != \"crate\" {\n             match &delivery_version {\n-                None => delivery_version = Some(version.to_string()),\n+                 /* ~ changed by cargo-mutants ~ */\n                 Some(v) if v != version => return Err(invalid(\"version\")),\n                 _ => {}\n             }\n         }\n         artifacts.push(ArtifactEntry {\n             artifact_type: artifact_type.to_string(),\n             name: name.to_string(),\n             version: version.to_string(),\n",
+    "file": "src/github_webhook.rs",
+    "function": {
+      "function_name": "parse_ci_ready_notification",
+      "return_type": "-> Result<CiReadyFacts, String>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 536
+        },
+        "start": {
+          "column": 1,
+          "line": 459
+        }
+      }
+    },
+    "genre": "MatchArm",
+    "name": "src/github_webhook.rs:516:17: delete match arm None in parse_ci_ready_notification",
+    "package": "gossnab",
+    "replacement": "",
+    "span": {
+      "end": {
+        "column": 70,
+        "line": 516
+      },
+      "start": {
+        "column": 17,
+        "line": 516
+      }
+    }
+  },
+  {
+    "diff": "--- src/github_webhook.rs\n+++ replace match guard v != version with true in parse_ci_ready_notification\n@@ -509,17 +509,17 @@\n         }\n         let digest = item[\"digest\"].as_str().unwrap_or(\"\");\n         if !is_sha256_digest(digest) {\n             return Err(invalid(\"digest\"));\n         }\n         if artifact_type != \"crate\" {\n             match &delivery_version {\n                 None => delivery_version = Some(version.to_string()),\n-                Some(v) if v != version => return Err(invalid(\"version\")),\n+                Some(v) if true /* ~ changed by cargo-mutants ~ */ => return Err(invalid(\"version\")),\n                 _ => {}\n             }\n         }\n         artifacts.push(ArtifactEntry {\n             artifact_type: artifact_type.to_string(),\n             name: name.to_string(),\n             version: version.to_string(),\n             location: location.to_string(),\n",
+    "file": "src/github_webhook.rs",
+    "function": {
+      "function_name": "parse_ci_ready_notification",
+      "return_type": "-> Result<CiReadyFacts, String>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 536
+        },
+        "start": {
+          "column": 1,
+          "line": 459
+        }
+      }
+    },
+    "genre": "MatchArmGuard",
+    "name": "src/github_webhook.rs:517:28: replace match guard v != version with true in parse_ci_ready_notification",
+    "package": "gossnab",
+    "replacement": "true",
+    "span": {
+      "end": {
+        "column": 40,
+        "line": 517
+      },
+      "start": {
+        "column": 28,
+        "line": 517
+      }
+    }
+  },
+  {
+    "diff": "--- src/github_webhook.rs\n+++ replace match guard v != version with false in parse_ci_ready_notification\n@@ -509,17 +509,17 @@\n         }\n         let digest = item[\"digest\"].as_str().unwrap_or(\"\");\n         if !is_sha256_digest(digest) {\n             return Err(invalid(\"digest\"));\n         }\n         if artifact_type != \"crate\" {\n             match &delivery_version {\n                 None => delivery_version = Some(version.to_string()),\n-                Some(v) if v != version => return Err(invalid(\"version\")),\n+                Some(v) if false /* ~ changed by cargo-mutants ~ */ => return Err(invalid(\"version\")),\n                 _ => {}\n             }\n         }\n         artifacts.push(ArtifactEntry {\n             artifact_type: artifact_type.to_string(),\n             name: name.to_string(),\n             version: version.to_string(),\n             location: location.to_string(),\n",
+    "file": "src/github_webhook.rs",
+    "function": {
+      "function_name": "parse_ci_ready_notification",
+      "return_type": "-> Result<CiReadyFacts, String>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 536
+        },
+        "start": {
+          "column": 1,
+          "line": 459
+        }
+      }
+    },
+    "genre": "MatchArmGuard",
+    "name": "src/github_webhook.rs:517:28: replace match guard v != version with false in parse_ci_ready_notification",
+    "package": "gossnab",
+    "replacement": "false",
+    "span": {
+      "end": {
+        "column": 40,
+        "line": 517
+      },
+      "start": {
+        "column": 28,
+        "line": 517
+      }
+    }
+  },
+  {
+    "diff": "--- src/github_webhook.rs\n+++ replace != with == in parse_ci_ready_notification\n@@ -509,17 +509,17 @@\n         }\n         let digest = item[\"digest\"].as_str().unwrap_or(\"\");\n         if !is_sha256_digest(digest) {\n             return Err(invalid(\"digest\"));\n         }\n         if artifact_type != \"crate\" {\n             match &delivery_version {\n                 None => delivery_version = Some(version.to_string()),\n-                Some(v) if v != version => return Err(invalid(\"version\")),\n+                Some(v) if v == /* ~ changed by cargo-mutants ~ */ version => return Err(invalid(\"version\")),\n                 _ => {}\n             }\n         }\n         artifacts.push(ArtifactEntry {\n             artifact_type: artifact_type.to_string(),\n             name: name.to_string(),\n             version: version.to_string(),\n             location: location.to_string(),\n",
+    "file": "src/github_webhook.rs",
+    "function": {
+      "function_name": "parse_ci_ready_notification",
+      "return_type": "-> Result<CiReadyFacts, String>",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 536
+        },
+        "start": {
+          "column": 1,
+          "line": 459
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "src/github_webhook.rs:517:30: replace != with == in parse_ci_ready_notification",
+    "package": "gossnab",
+    "replacement": "==",
+    "span": {
+      "end": {
+        "column": 32,
+        "line": 517
+      },
+      "start": {
+        "column": 30,
+        "line": 517
+      }
+    }
+  }
+]

@@ -294,6 +294,7 @@ pub const ROUTE_SEGMENTS: &[(&str, &str, Segment)] = &[
     ("POST", "/api/v1/events/deployment", Segment::Deploy),
     ("POST", "/api/v1/webhooks/forgejo", Segment::WebhookForgejo),
     ("POST", "/api/v1/webhooks/github", Segment::WebhookGithub),
+    ("POST", "/api/v1/webhooks/github/recover", Segment::Admin),
     (
         "POST",
         "/api/v1/webhooks/sourcehut",

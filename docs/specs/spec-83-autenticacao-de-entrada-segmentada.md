@@ -58,6 +58,7 @@ Escopos de token: `read`, `write`, `admin`. `admin` implica `read` e
 | POST | `/api/v1/events/deployment` | deploy |
 | POST | `/api/v1/webhooks/forgejo` | webhook-forgejo |
 | POST | `/api/v1/webhooks/github` | webhook-github |
+| POST | `/api/v1/webhooks/github/recover` | admin (gossnab#111 — disparo por recuperação do manifesto publicado) |
 | POST | `/api/v1/webhooks/sourcehut` | webhook-sourcehut |
 
 `HEAD` segue o segmento do `GET` correspondente (o axum serve `HEAD`

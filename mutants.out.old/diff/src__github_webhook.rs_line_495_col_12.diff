@@ -1,0 +1,21 @@
+--- src/github_webhook.rs
++++ delete ! in parse_ci_ready_notification
+@@ -487,17 +487,17 @@
+     for (i, item) in items.iter().enumerate() {
+         let invalid = |campo: &str| {
+             format!(
+                 "ERR_CI_READY_ARTIFACT_INVALID: artefato {} com {} inválido",
+                 i, campo
+             )
+         };
+         let artifact_type = item["type"].as_str().unwrap_or("");
+-        if !CI_READY_ARTIFACT_TYPES.contains(&artifact_type) {
++        if  /* ~ changed by cargo-mutants ~ */CI_READY_ARTIFACT_TYPES.contains(&artifact_type) {
+             return Err(invalid("type"));
+         }
+         let name = item["name"].as_str().unwrap_or("");
+         if name.is_empty() {
+             return Err(invalid("name"));
+         }
+         let version = item["version"].as_str().unwrap_or("");
+         if version.is_empty() {

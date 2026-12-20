@@ -1,0 +1,21 @@
+--- src/github_webhook.rs
++++ replace match guard v != version with true in parse_ci_ready_notification
+@@ -509,17 +509,17 @@
+         }
+         let digest = item["digest"].as_str().unwrap_or("");
+         if !is_sha256_digest(digest) {
+             return Err(invalid("digest"));
+         }
+         if artifact_type != "crate" {
+             match &delivery_version {
+                 None => delivery_version = Some(version.to_string()),
+-                Some(v) if v != version => return Err(invalid("version")),
++                Some(v) if true /* ~ changed by cargo-mutants ~ */ => return Err(invalid("version")),
+                 _ => {}
+             }
+         }
+         artifacts.push(ArtifactEntry {
+             artifact_type: artifact_type.to_string(),
+             name: name.to_string(),
+             version: version.to_string(),
+             location: location.to_string(),

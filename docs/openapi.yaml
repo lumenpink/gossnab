@@ -308,7 +308,9 @@ paths:
         required: true
       responses:
         '202':
-          description: Webhook GitHub aceito; check_suite verde de repo catalogado despacha o publish da dev pro Kombinat
+          description: 'Webhook GitHub aceito; check_suite verde de repo catalogado despacha o publish da dev pro Kombinat; o evento ci_ready (notificação explícita com manifesto, Ticket #111) despacha a CD do SHA, uma única vez por (repo, SHA)'
+        '400':
+          description: Manifesto ci_ready recusado na validação, com o erro nomeado ERR_CI_READY_*
         '401':
           description: Assinatura X-Hub-Signature-256 ausente ou inválida
         '503':
