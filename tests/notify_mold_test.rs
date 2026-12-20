@@ -1,0 +1,137 @@
+//! Contrato do molde do notify no Dia Zero (Ticket #112, fase 4).
+//!
+//! O job `notify` gerado pelo `gossnab new` é canônico: última
+//! fase, `if: success()`, manifesto montado dos descritores dos
+//! jobs, o mesmo arquivo publicado na release `latest` e enviado
+//! assinado ao receptor do #111 — contrato permanente em
+//! docs/api-and-contracts.md §4.2.2.
+
+use gossnab::scaffold::{notify_job_yaml, scaffold_repository, ScaffoldOptions};
+use tempfile::tempdir;
+
+fn opts(target: std::path::PathBuf) -> ScaffoldOptions {
+    ScaffoldOptions {
+        name: "meu-app".to_string(),
+        lang: "rust".to_string(),
+        license: "GPL-3.0".to_string(),
+        target_dir: Some(target),
+        profile_url: Some("lilya".to_string()),
+        profile_version: Some("2.3.0".to_string()),
+        desc: Some("Servico de demonstracao GOST".to_string()),
+        site_type: Some("app".to_string()),
+        owner: Some("lumen".to_string()),
+        run_assemble: false,
+        install_hooks: false,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn notify_snippet_is_the_last_phase_gated_on_success() {
+    let yaml = notify_job_yaml(&["check"]);
+    assert!(yaml.contains("notify:"), "o job notify existe:\n{}", yaml);
+    assert!(
+        yaml.contains("needs: [check]"),
+        "needs cobre os demais jobs:\n{}",
+        yaml
+    );
+    assert!(
+        yaml.contains("if: success()"),
+        "só com a CI verde inteira:\n{}",
+        yaml
+    );
+}
+
+#[test]
+fn notify_snippet_needs_include_version_bump_when_present() {
+    // Interação com o gossnab#109: existindo o job version-bump,
+    // ele entra no needs e o notify segue sendo a última fase.
+    let yaml = notify_job_yaml(&["check", "version-bump"]);
+    assert!(
+        yaml.contains("version-bump"),
+        "version-bump no needs:\n{}",
+        yaml
+    );
+    assert!(yaml.contains("needs: [check, version-bump]"));
+}
+
+#[test]
+fn notify_snippet_builds_manifest_from_descriptors() {
+    let yaml = notify_job_yaml(&["check"]);
+    assert!(
+        yaml.contains("download-artifact"),
+        "baixa os descritores dos jobs:\n{}",
+        yaml
+    );
+    assert!(
+        yaml.contains("descriptor-"),
+        "padrão de nome dos descritores:\n{}",
+        yaml
+    );
+    assert!(
+        yaml.contains("ci-manifest.json"),
+        "monta o manifesto:\n{}",
+        yaml
+    );
+    assert!(
+        yaml.contains("github.repository") && yaml.contains("github.sha"),
+        "repo e sha vêm do contexto do run:\n{}",
+        yaml
+    );
+}
+
+#[test]
+fn notify_snippet_publishes_then_sends_the_same_file_signed() {
+    let yaml = notify_job_yaml(&["check"]);
+    let publish_at = yaml
+        .find("release upload latest")
+        .expect("publica o manifesto na release latest");
+    let send_at = yaml
+        .find("api/v1/webhooks/github")
+        .expect("envia ao endpoint do receptor");
+    assert!(
+        publish_at < send_at,
+        "a publicação (fonte da recuperação) vem antes do envio"
+    );
+    assert!(
+        yaml.contains("--data-binary @ci-manifest.json"),
+        "o corpo enviado é o próprio arquivo publicado — identidade por construção"
+    );
+    assert!(
+        yaml.contains("X-GitHub-Event: ci_ready"),
+        "evento da notificação explícita:\n{}",
+        yaml
+    );
+    assert!(
+        yaml.contains("X-Hub-Signature-256: sha256="),
+        "assinatura HMAC no cabeçalho:\n{}",
+        yaml
+    );
+    assert!(
+        yaml.contains("secrets.GOSSNAB_NOTIFY_SECRET"),
+        "segredo vem dos Actions secrets:\n{}",
+        yaml
+    );
+    assert!(
+        yaml.contains("https://gossnab.2lp.in/api/v1/webhooks/github"),
+        "endpoint público do Gossnab:\n{}",
+        yaml
+    );
+}
+
+#[test]
+fn generated_workflow_carries_notify_after_check() {
+    let dir = tempdir().expect("tempdir");
+    let target = dir.path().join("meu-app");
+    scaffold_repository(&opts(target.clone())).expect("scaffold");
+    let ci = std::fs::read_to_string(target.join(".forgejo/workflows/ci.yml"))
+        .expect("workflow gerado");
+    let check_at = ci.find("check:").expect("job check no workflow");
+    let notify_at = ci.find("notify:").expect("job notify no workflow gerado");
+    assert!(
+        check_at < notify_at,
+        "notify é a última fase do workflow gerado"
+    );
+    assert!(ci.contains("needs: [check]"));
+    assert!(ci.contains("if: success()"));
+}
