@@ -1,0 +1,92 @@
+--- src/github_webhook.rs
++++ replace parse_ci_ready_notification -> Result<CiReadyFacts, String> with Ok(Default::default())
+@@ -456,88 +456,17 @@
+     }
+ }
+ 
+ /// Parse e validação do payload `ci_ready` (parse, don't validate:
+ /// quem sai daqui é fato íntegro). Qualquer falha é um erro nomeado
+ /// `ERR_CI_READY_*` e recusa a notificação inteira — sem despacho
+ /// parcial.
+ pub fn parse_ci_ready_notification(payload: &serde_json::Value) -> Result<CiReadyFacts, String> {
+-    let full_name = payload["repo"].as_str().unwrap_or("");
+-    let Some((owner, repo)) = full_name.split_once('/') else {
+-        return Err("ERR_CI_READY_REPO_INVALID".to_string());
+-    };
+-    if owner.is_empty()
+-        || repo.is_empty()
+-        || repo.contains('/')
+-        || full_name.chars().any(char::is_whitespace)
+-    {
+-        return Err("ERR_CI_READY_REPO_INVALID".to_string());
+-    }
+-    let sha = payload["sha"].as_str().unwrap_or("");
+-    if !is_full_sha(sha) {
+-        return Err("ERR_CI_READY_SHA_INVALID".to_string());
+-    }
+-    let Some(items) = payload["artifacts"].as_array() else {
+-        return Err("ERR_CI_READY_MANIFEST_EMPTY".to_string());
+-    };
+-    if items.is_empty() {
+-        return Err("ERR_CI_READY_MANIFEST_EMPTY".to_string());
+-    }
+-    let mut artifacts = Vec::new();
+-    let mut delivery_version: Option<String> = None;
+-    for (i, item) in items.iter().enumerate() {
+-        let invalid = |campo: &str| {
+-            format!(
+-                "ERR_CI_READY_ARTIFACT_INVALID: artefato {} com {} inválido",
+-                i, campo
+-            )
+-        };
+-        let artifact_type = item["type"].as_str().unwrap_or("");
+-        if !CI_READY_ARTIFACT_TYPES.contains(&artifact_type) {
+-            return Err(invalid("type"));
+-        }
+-        let name = item["name"].as_str().unwrap_or("");
+-        if name.is_empty() {
+-            return Err(invalid("name"));
+-        }
+-        let version = item["version"].as_str().unwrap_or("");
+-        if version.is_empty() {
+-            return Err(invalid("version"));
+-        }
+-        let location = item["location"].as_str().unwrap_or("");
+-        if !(location.starts_with("https://") || location.starts_with("http://")) {
+-            return Err(invalid("location"));
+-        }
+-        let digest = item["digest"].as_str().unwrap_or("");
+-        if !is_sha256_digest(digest) {
+-            return Err(invalid("digest"));
+-        }
+-        if artifact_type != "crate" {
+-            match &delivery_version {
+-                None => delivery_version = Some(version.to_string()),
+-                Some(v) if v != version => return Err(invalid("version")),
+-                _ => {}
+-            }
+-        }
+-        artifacts.push(ArtifactEntry {
+-            artifact_type: artifact_type.to_string(),
+-            name: name.to_string(),
+-            version: version.to_string(),
+-            location: location.to_string(),
+-            digest: digest.to_string(),
+-        });
+-    }
+-    Ok(CiReadyFacts {
+-        repo_full_name: full_name.to_string(),
+-        owner: owner.to_string(),
+-        repo: repo.to_string(),
+-        sha: sha.to_string(),
+-        artifacts,
+-    })
++    Ok(Default::default()) /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ /// Decisão sobre uma notificação `ci_ready`: um despacho ou ignorar.
+ #[derive(Debug, Clone, PartialEq, Eq)]
+ pub enum CiReadyDecision {
+     Dispatch {
+         app: String,
+         kind: String,

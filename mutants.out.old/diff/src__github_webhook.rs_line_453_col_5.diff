@@ -1,0 +1,24 @@
+--- src/github_webhook.rs
++++ replace is_sha256_digest -> bool with true
+@@ -445,20 +445,17 @@
+             .find(|a| a.artifact_type != "crate")
+             .map(|a| a.version.as_str())
+     }
+ }
+ 
+ const CI_READY_ARTIFACT_TYPES: [&str; 5] = ["crate", "image", "apk", "binary", "site"];
+ 
+ fn is_sha256_digest(digest: &str) -> bool {
+-    match digest.strip_prefix("sha256:") {
+-        Some(hex) => hex.len() == 64 && hex.chars().all(|c| c.is_ascii_hexdigit()),
+-        None => false,
+-    }
++    true /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ /// Parse e validação do payload `ci_ready` (parse, don't validate:
+ /// quem sai daqui é fato íntegro). Qualquer falha é um erro nomeado
+ /// `ERR_CI_READY_*` e recusa a notificação inteira — sem despacho
+ /// parcial.
+ pub fn parse_ci_ready_notification(payload: &serde_json::Value) -> Result<CiReadyFacts, String> {
+     let full_name = payload["repo"].as_str().unwrap_or("");

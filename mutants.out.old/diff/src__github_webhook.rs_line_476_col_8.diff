@@ -1,0 +1,21 @@
+--- src/github_webhook.rs
++++ delete ! in parse_ci_ready_notification
+@@ -468,17 +468,17 @@
+     if owner.is_empty()
+         || repo.is_empty()
+         || repo.contains('/')
+         || full_name.chars().any(char::is_whitespace)
+     {
+         return Err("ERR_CI_READY_REPO_INVALID".to_string());
+     }
+     let sha = payload["sha"].as_str().unwrap_or("");
+-    if !is_full_sha(sha) {
++    if  /* ~ changed by cargo-mutants ~ */is_full_sha(sha) {
+         return Err("ERR_CI_READY_SHA_INVALID".to_string());
+     }
+     let Some(items) = payload["artifacts"].as_array() else {
+         return Err("ERR_CI_READY_MANIFEST_EMPTY".to_string());
+     };
+     if items.is_empty() {
+         return Err("ERR_CI_READY_MANIFEST_EMPTY".to_string());
+     }

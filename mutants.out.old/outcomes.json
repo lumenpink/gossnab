@@ -1,0 +1,1311 @@
+{
+  "outcomes": [
+    {
+      "scenario": "Baseline",
+      "summary": "Success",
+      "log_path": "log/baseline.log",
+      "diff_path": null,
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 228.961043894,
+          "process_status": "Success",
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=gossnab@0.1.1-dev.31+20261215.741c2d1"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 4.120265405,
+          "process_status": "Success",
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=gossnab@0.1.1-dev.31+20261215.741c2d1",
+            "--test",
+            "ci_ready_webhook_test",
+            "--test",
+            "github_webhook_test",
+            "--test",
+            "auth_segments_test"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/github_webhook.rs:453:5: replace is_sha256_digest -> bool with true",
+          "package": "gossnab",
+          "file": "src/github_webhook.rs",
+          "function": {
+            "function_name": "is_sha256_digest",
+            "return_type": "-> bool",
+            "span": {
+              "start": {
+                "line": 452,
+                "column": 1
+              },
+              "end": {
+                "line": 457,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 453,
+              "column": 5
+            },
+            "end": {
+              "line": 456,
+              "column": 6
+            }
+          },
+          "replacement": "true",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__github_webhook.rs_line_453_col_5.log",
+      "diff_path": "diff/src__github_webhook.rs_line_453_col_5.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 61.029514425,
+          "process_status": "Success",
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=gossnab@0.1.1-dev.31+20261215.741c2d1"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 3.016881897,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=gossnab@0.1.1-dev.31+20261215.741c2d1",
+            "--test",
+            "ci_ready_webhook_test",
+            "--test",
+            "github_webhook_test",
+            "--test",
+            "auth_segments_test"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/github_webhook.rs:453:5: replace is_sha256_digest -> bool with false",
+          "package": "gossnab",
+          "file": "src/github_webhook.rs",
+          "function": {
+            "function_name": "is_sha256_digest",
+            "return_type": "-> bool",
+            "span": {
+              "start": {
+                "line": 452,
+                "column": 1
+              },
+              "end": {
+                "line": 457,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 453,
+              "column": 5
+            },
+            "end": {
+              "line": 456,
+              "column": 6
+            }
+          },
+          "replacement": "false",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__github_webhook.rs_line_453_col_5_001.log",
+      "diff_path": "diff/src__github_webhook.rs_line_453_col_5_001.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 57.364895816,
+          "process_status": "Success",
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=gossnab@0.1.1-dev.31+20261215.741c2d1"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 2.815611735,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=gossnab@0.1.1-dev.31+20261215.741c2d1",
+            "--test",
+            "ci_ready_webhook_test",
+            "--test",
+            "github_webhook_test",
+            "--test",
+            "auth_segments_test"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/github_webhook.rs:454:38: replace && with || in is_sha256_digest",
+          "package": "gossnab",
+          "file": "src/github_webhook.rs",
+          "function": {
+            "function_name": "is_sha256_digest",
+            "return_type": "-> bool",
+            "span": {
+              "start": {
+                "line": 452,
+                "column": 1
+              },
+              "end": {
+                "line": 457,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 454,
+              "column": 38
+            },
+            "end": {
+              "line": 454,
+              "column": 40
+            }
+          },
+          "replacement": "||",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__github_webhook.rs_line_454_col_38.log",
+      "diff_path": "diff/src__github_webhook.rs_line_454_col_38.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 64.599223337,
+          "process_status": "Success",
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=gossnab@0.1.1-dev.31+20261215.741c2d1"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 4.87878029,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=gossnab@0.1.1-dev.31+20261215.741c2d1",
+            "--test",
+            "ci_ready_webhook_test",
+            "--test",
+            "github_webhook_test",
+            "--test",
+            "auth_segments_test"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/github_webhook.rs:454:32: replace == with != in is_sha256_digest",
+          "package": "gossnab",
+          "file": "src/github_webhook.rs",
+          "function": {
+            "function_name": "is_sha256_digest",
+            "return_type": "-> bool",
+            "span": {
+              "start": {
+                "line": 452,
+                "column": 1
+              },
+              "end": {
+                "line": 457,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 454,
+              "column": 32
+            },
+            "end": {
+              "line": 454,
+              "column": 34
+            }
+          },
+          "replacement": "!=",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__github_webhook.rs_line_454_col_32.log",
+      "diff_path": "diff/src__github_webhook.rs_line_454_col_32.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 68.850185375,
+          "process_status": "Success",
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=gossnab@0.1.1-dev.31+20261215.741c2d1"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 11.548162286,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=gossnab@0.1.1-dev.31+20261215.741c2d1",
+            "--test",
+            "ci_ready_webhook_test",
+            "--test",
+            "github_webhook_test",
+            "--test",
+            "auth_segments_test"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/github_webhook.rs:464:5: replace parse_ci_ready_notification -> Result<CiReadyFacts, String> with Ok(Default::default())",
+          "package": "gossnab",
+          "file": "src/github_webhook.rs",
+          "function": {
+            "function_name": "parse_ci_ready_notification",
+            "return_type": "-> Result<CiReadyFacts, String>",
+            "span": {
+              "start": {
+                "line": 459,
+                "column": 1
+              },
+              "end": {
+                "line": 536,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 464,
+              "column": 5
+            },
+            "end": {
+              "line": 535,
+              "column": 7
+            }
+          },
+          "replacement": "Ok(Default::default())",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "Unviable",
+      "log_path": "log/src__github_webhook.rs_line_464_col_5.log",
+      "diff_path": "diff/src__github_webhook.rs_line_464_col_5.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 4.509513214,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=gossnab@0.1.1-dev.31+20261215.741c2d1"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/github_webhook.rs:471:9: replace || with && in parse_ci_ready_notification",
+          "package": "gossnab",
+          "file": "src/github_webhook.rs",
+          "function": {
+            "function_name": "parse_ci_ready_notification",
+            "return_type": "-> Result<CiReadyFacts, String>",
+            "span": {
+              "start": {
+                "line": 459,
+                "column": 1
+              },
+              "end": {
+                "line": 536,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 471,
+              "column": 9
+            },
+            "end": {
+              "line": 471,
+              "column": 11
+            }
+          },
+          "replacement": "&&",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__github_webhook.rs_line_471_col_9.log",
+      "diff_path": "diff/src__github_webhook.rs_line_471_col_9.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 81.192541069,
+          "process_status": "Success",
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=gossnab@0.1.1-dev.31+20261215.741c2d1"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 7.637334697,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=gossnab@0.1.1-dev.31+20261215.741c2d1",
+            "--test",
+            "ci_ready_webhook_test",
+            "--test",
+            "github_webhook_test",
+            "--test",
+            "auth_segments_test"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/github_webhook.rs:470:9: replace || with && in parse_ci_ready_notification",
+          "package": "gossnab",
+          "file": "src/github_webhook.rs",
+          "function": {
+            "function_name": "parse_ci_ready_notification",
+            "return_type": "-> Result<CiReadyFacts, String>",
+            "span": {
+              "start": {
+                "line": 459,
+                "column": 1
+              },
+              "end": {
+                "line": 536,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 470,
+              "column": 9
+            },
+            "end": {
+              "line": 470,
+              "column": 11
+            }
+          },
+          "replacement": "&&",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__github_webhook.rs_line_470_col_9.log",
+      "diff_path": "diff/src__github_webhook.rs_line_470_col_9.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 69.692671701,
+          "process_status": "Success",
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=gossnab@0.1.1-dev.31+20261215.741c2d1"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 2.571517343,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=gossnab@0.1.1-dev.31+20261215.741c2d1",
+            "--test",
+            "ci_ready_webhook_test",
+            "--test",
+            "github_webhook_test",
+            "--test",
+            "auth_segments_test"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/github_webhook.rs:469:9: replace || with && in parse_ci_ready_notification",
+          "package": "gossnab",
+          "file": "src/github_webhook.rs",
+          "function": {
+            "function_name": "parse_ci_ready_notification",
+            "return_type": "-> Result<CiReadyFacts, String>",
+            "span": {
+              "start": {
+                "line": 459,
+                "column": 1
+              },
+              "end": {
+                "line": 536,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 469,
+              "column": 9
+            },
+            "end": {
+              "line": 469,
+              "column": 11
+            }
+          },
+          "replacement": "&&",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__github_webhook.rs_line_469_col_9.log",
+      "diff_path": "diff/src__github_webhook.rs_line_469_col_9.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 72.027562023,
+          "process_status": "Success",
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=gossnab@0.1.1-dev.31+20261215.741c2d1"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 6.892083303,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=gossnab@0.1.1-dev.31+20261215.741c2d1",
+            "--test",
+            "ci_ready_webhook_test",
+            "--test",
+            "github_webhook_test",
+            "--test",
+            "auth_segments_test"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/github_webhook.rs:476:8: delete ! in parse_ci_ready_notification",
+          "package": "gossnab",
+          "file": "src/github_webhook.rs",
+          "function": {
+            "function_name": "parse_ci_ready_notification",
+            "return_type": "-> Result<CiReadyFacts, String>",
+            "span": {
+              "start": {
+                "line": 459,
+                "column": 1
+              },
+              "end": {
+                "line": 536,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 476,
+              "column": 8
+            },
+            "end": {
+              "line": 476,
+              "column": 9
+            }
+          },
+          "replacement": "",
+          "genre": "UnaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__github_webhook.rs_line_476_col_8.log",
+      "diff_path": "diff/src__github_webhook.rs_line_476_col_8.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 90.222692986,
+          "process_status": "Success",
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=gossnab@0.1.1-dev.31+20261215.741c2d1"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 6.456471253,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=gossnab@0.1.1-dev.31+20261215.741c2d1",
+            "--test",
+            "ci_ready_webhook_test",
+            "--test",
+            "github_webhook_test",
+            "--test",
+            "auth_segments_test"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/github_webhook.rs:495:12: delete ! in parse_ci_ready_notification",
+          "package": "gossnab",
+          "file": "src/github_webhook.rs",
+          "function": {
+            "function_name": "parse_ci_ready_notification",
+            "return_type": "-> Result<CiReadyFacts, String>",
+            "span": {
+              "start": {
+                "line": 459,
+                "column": 1
+              },
+              "end": {
+                "line": 536,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 495,
+              "column": 12
+            },
+            "end": {
+              "line": 495,
+              "column": 13
+            }
+          },
+          "replacement": "",
+          "genre": "UnaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__github_webhook.rs_line_495_col_12.log",
+      "diff_path": "diff/src__github_webhook.rs_line_495_col_12.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 94.80503045,
+          "process_status": "Success",
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=gossnab@0.1.1-dev.31+20261215.741c2d1"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 9.183483352,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=gossnab@0.1.1-dev.31+20261215.741c2d1",
+            "--test",
+            "ci_ready_webhook_test",
+            "--test",
+            "github_webhook_test",
+            "--test",
+            "auth_segments_test"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/github_webhook.rs:507:12: delete ! in parse_ci_ready_notification",
+          "package": "gossnab",
+          "file": "src/github_webhook.rs",
+          "function": {
+            "function_name": "parse_ci_ready_notification",
+            "return_type": "-> Result<CiReadyFacts, String>",
+            "span": {
+              "start": {
+                "line": 459,
+                "column": 1
+              },
+              "end": {
+                "line": 536,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 507,
+              "column": 12
+            },
+            "end": {
+              "line": 507,
+              "column": 13
+            }
+          },
+          "replacement": "",
+          "genre": "UnaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__github_webhook.rs_line_507_col_12.log",
+      "diff_path": "diff/src__github_webhook.rs_line_507_col_12.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 89.605722274,
+          "process_status": "Success",
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=gossnab@0.1.1-dev.31+20261215.741c2d1"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 7.590183364,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=gossnab@0.1.1-dev.31+20261215.741c2d1",
+            "--test",
+            "ci_ready_webhook_test",
+            "--test",
+            "github_webhook_test",
+            "--test",
+            "auth_segments_test"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/github_webhook.rs:507:47: replace || with && in parse_ci_ready_notification",
+          "package": "gossnab",
+          "file": "src/github_webhook.rs",
+          "function": {
+            "function_name": "parse_ci_ready_notification",
+            "return_type": "-> Result<CiReadyFacts, String>",
+            "span": {
+              "start": {
+                "line": 459,
+                "column": 1
+              },
+              "end": {
+                "line": 536,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 507,
+              "column": 47
+            },
+            "end": {
+              "line": 507,
+              "column": 49
+            }
+          },
+          "replacement": "&&",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__github_webhook.rs_line_507_col_47.log",
+      "diff_path": "diff/src__github_webhook.rs_line_507_col_47.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 100.380772521,
+          "process_status": "Success",
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=gossnab@0.1.1-dev.31+20261215.741c2d1"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 11.402835599,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=gossnab@0.1.1-dev.31+20261215.741c2d1",
+            "--test",
+            "ci_ready_webhook_test",
+            "--test",
+            "github_webhook_test",
+            "--test",
+            "auth_segments_test"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/github_webhook.rs:511:12: delete ! in parse_ci_ready_notification",
+          "package": "gossnab",
+          "file": "src/github_webhook.rs",
+          "function": {
+            "function_name": "parse_ci_ready_notification",
+            "return_type": "-> Result<CiReadyFacts, String>",
+            "span": {
+              "start": {
+                "line": 459,
+                "column": 1
+              },
+              "end": {
+                "line": 536,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 511,
+              "column": 12
+            },
+            "end": {
+              "line": 511,
+              "column": 13
+            }
+          },
+          "replacement": "",
+          "genre": "UnaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__github_webhook.rs_line_511_col_12.log",
+      "diff_path": "diff/src__github_webhook.rs_line_511_col_12.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 122.521125487,
+          "process_status": "Success",
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=gossnab@0.1.1-dev.31+20261215.741c2d1"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 10.684243284,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=gossnab@0.1.1-dev.31+20261215.741c2d1",
+            "--test",
+            "ci_ready_webhook_test",
+            "--test",
+            "github_webhook_test",
+            "--test",
+            "auth_segments_test"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/github_webhook.rs:514:26: replace != with == in parse_ci_ready_notification",
+          "package": "gossnab",
+          "file": "src/github_webhook.rs",
+          "function": {
+            "function_name": "parse_ci_ready_notification",
+            "return_type": "-> Result<CiReadyFacts, String>",
+            "span": {
+              "start": {
+                "line": 459,
+                "column": 1
+              },
+              "end": {
+                "line": 536,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 514,
+              "column": 26
+            },
+            "end": {
+              "line": 514,
+              "column": 28
+            }
+          },
+          "replacement": "==",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__github_webhook.rs_line_514_col_26.log",
+      "diff_path": "diff/src__github_webhook.rs_line_514_col_26.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 106.714352619,
+          "process_status": "Success",
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=gossnab@0.1.1-dev.31+20261215.741c2d1"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 3.189416729,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=gossnab@0.1.1-dev.31+20261215.741c2d1",
+            "--test",
+            "ci_ready_webhook_test",
+            "--test",
+            "github_webhook_test",
+            "--test",
+            "auth_segments_test"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/github_webhook.rs:516:17: delete match arm None in parse_ci_ready_notification",
+          "package": "gossnab",
+          "file": "src/github_webhook.rs",
+          "function": {
+            "function_name": "parse_ci_ready_notification",
+            "return_type": "-> Result<CiReadyFacts, String>",
+            "span": {
+              "start": {
+                "line": 459,
+                "column": 1
+              },
+              "end": {
+                "line": 536,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 516,
+              "column": 17
+            },
+            "end": {
+              "line": 516,
+              "column": 70
+            }
+          },
+          "replacement": "",
+          "genre": "MatchArm"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__github_webhook.rs_line_516_col_17.log",
+      "diff_path": "diff/src__github_webhook.rs_line_516_col_17.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 58.013583797,
+          "process_status": "Success",
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=gossnab@0.1.1-dev.31+20261215.741c2d1"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 2.919138922,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=gossnab@0.1.1-dev.31+20261215.741c2d1",
+            "--test",
+            "ci_ready_webhook_test",
+            "--test",
+            "github_webhook_test",
+            "--test",
+            "auth_segments_test"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/github_webhook.rs:517:28: replace match guard v != version with true in parse_ci_ready_notification",
+          "package": "gossnab",
+          "file": "src/github_webhook.rs",
+          "function": {
+            "function_name": "parse_ci_ready_notification",
+            "return_type": "-> Result<CiReadyFacts, String>",
+            "span": {
+              "start": {
+                "line": 459,
+                "column": 1
+              },
+              "end": {
+                "line": 536,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 517,
+              "column": 28
+            },
+            "end": {
+              "line": 517,
+              "column": 40
+            }
+          },
+          "replacement": "true",
+          "genre": "MatchArmGuard"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__github_webhook.rs_line_517_col_28.log",
+      "diff_path": "diff/src__github_webhook.rs_line_517_col_28.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 81.643037204,
+          "process_status": "Success",
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=gossnab@0.1.1-dev.31+20261215.741c2d1"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 8.713745573,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=gossnab@0.1.1-dev.31+20261215.741c2d1",
+            "--test",
+            "ci_ready_webhook_test",
+            "--test",
+            "github_webhook_test",
+            "--test",
+            "auth_segments_test"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/github_webhook.rs:517:28: replace match guard v != version with false in parse_ci_ready_notification",
+          "package": "gossnab",
+          "file": "src/github_webhook.rs",
+          "function": {
+            "function_name": "parse_ci_ready_notification",
+            "return_type": "-> Result<CiReadyFacts, String>",
+            "span": {
+              "start": {
+                "line": 459,
+                "column": 1
+              },
+              "end": {
+                "line": 536,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 517,
+              "column": 28
+            },
+            "end": {
+              "line": 517,
+              "column": 40
+            }
+          },
+          "replacement": "false",
+          "genre": "MatchArmGuard"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__github_webhook.rs_line_517_col_28_001.log",
+      "diff_path": "diff/src__github_webhook.rs_line_517_col_28_001.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 116.745265546,
+          "process_status": "Success",
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=gossnab@0.1.1-dev.31+20261215.741c2d1"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 47.774925258,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=gossnab@0.1.1-dev.31+20261215.741c2d1",
+            "--test",
+            "ci_ready_webhook_test",
+            "--test",
+            "github_webhook_test",
+            "--test",
+            "auth_segments_test"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/github_webhook.rs:517:30: replace != with == in parse_ci_ready_notification",
+          "package": "gossnab",
+          "file": "src/github_webhook.rs",
+          "function": {
+            "function_name": "parse_ci_ready_notification",
+            "return_type": "-> Result<CiReadyFacts, String>",
+            "span": {
+              "start": {
+                "line": 459,
+                "column": 1
+              },
+              "end": {
+                "line": 536,
+                "column": 2
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 517,
+              "column": 30
+            },
+            "end": {
+              "line": 517,
+              "column": 32
+            }
+          },
+          "replacement": "==",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__github_webhook.rs_line_517_col_30.log",
+      "diff_path": "diff/src__github_webhook.rs_line_517_col_30.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 123.915936513,
+          "process_status": "Success",
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=gossnab@0.1.1-dev.31+20261215.741c2d1"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 5.570408396,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/hatch/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=gossnab@0.1.1-dev.31+20261215.741c2d1",
+            "--test",
+            "ci_ready_webhook_test",
+            "--test",
+            "github_webhook_test",
+            "--test",
+            "auth_segments_test"
+          ]
+        }
+      ]
+    }
+  ],
+  "total_mutants": 18,
+  "missed": 0,
+  "caught": 17,
+  "timeout": 0,
+  "unviable": 1,
+  "success": 0,
+  "start_time": "2026-12-20T18:43:13.050626626Z",
+  "end_time": "2026-12-20T19:14:10.427043648Z",
+  "cargo_mutants_version": "27.1.0"
+}

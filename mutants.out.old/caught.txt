@@ -1,0 +1,17 @@
+src/github_webhook.rs:453:5: replace is_sha256_digest -> bool with true
+src/github_webhook.rs:453:5: replace is_sha256_digest -> bool with false
+src/github_webhook.rs:454:38: replace && with || in is_sha256_digest
+src/github_webhook.rs:454:32: replace == with != in is_sha256_digest
+src/github_webhook.rs:471:9: replace || with && in parse_ci_ready_notification
+src/github_webhook.rs:470:9: replace || with && in parse_ci_ready_notification
+src/github_webhook.rs:469:9: replace || with && in parse_ci_ready_notification
+src/github_webhook.rs:476:8: delete ! in parse_ci_ready_notification
+src/github_webhook.rs:495:12: delete ! in parse_ci_ready_notification
+src/github_webhook.rs:507:12: delete ! in parse_ci_ready_notification
+src/github_webhook.rs:507:47: replace || with && in parse_ci_ready_notification
+src/github_webhook.rs:511:12: delete ! in parse_ci_ready_notification
+src/github_webhook.rs:514:26: replace != with == in parse_ci_ready_notification
+src/github_webhook.rs:516:17: delete match arm None in parse_ci_ready_notification
+src/github_webhook.rs:517:28: replace match guard v != version with true in parse_ci_ready_notification
+src/github_webhook.rs:517:28: replace match guard v != version with false in parse_ci_ready_notification
+src/github_webhook.rs:517:30: replace != with == in parse_ci_ready_notification

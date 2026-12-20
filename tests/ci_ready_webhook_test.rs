@@ -84,6 +84,18 @@ fn parse_rejects_with_named_errors() {
         "ERR_CI_READY_REPO_INVALID"
     );
 
+    // Cada condição da validação de repo isolada.
+    for repo in ["dono/", "/repo", "dono/repo/extra", "do no/repo", "dono/re po"] {
+        let mut bad = crate_manifest();
+        bad["repo"] = serde_json::json!(repo);
+        assert_eq!(
+            parse_ci_ready_notification(&bad).unwrap_err(),
+            "ERR_CI_READY_REPO_INVALID",
+            "repo {:?}",
+            repo
+        );
+    }
+
     let mut bad = crate_manifest();
     bad["sha"] = serde_json::json!("0123456");
     assert_eq!(
@@ -111,6 +123,18 @@ fn parse_rejects_with_named_errors() {
     // Digest fora da forma sha256:<64 hex>.
     let mut bad = crate_manifest();
     bad["artifacts"][0]["digest"] = serde_json::json!("abc123");
+    let err = parse_ci_ready_notification(&bad).unwrap_err();
+    assert!(err.starts_with("ERR_CI_READY_ARTIFACT_INVALID"), "{}", err);
+
+    // Digest com o comprimento certo mas sem ser hexadecimal.
+    let mut bad = crate_manifest();
+    bad["artifacts"][0]["digest"] = serde_json::json!(format!("sha256:{}", "g".repeat(64)));
+    let err = parse_ci_ready_notification(&bad).unwrap_err();
+    assert!(err.starts_with("ERR_CI_READY_ARTIFACT_INVALID"), "{}", err);
+
+    // Digest hexadecimal mas curto demais.
+    let mut bad = crate_manifest();
+    bad["artifacts"][0]["digest"] = serde_json::json!(format!("sha256:{}", "a".repeat(32)));
     let err = parse_ci_ready_notification(&bad).unwrap_err();
     assert!(err.starts_with("ERR_CI_READY_ARTIFACT_INVALID"), "{}", err);
 
@@ -364,4 +388,133 @@ async fn process_entry_point_matches_handler_decision() {
     let facts = parse_ci_ready_notification(&crate_manifest()).unwrap();
     let decision = process_ci_ready_notification(&state, &facts);
     assert!(matches!(decision, CiReadyDecision::Dispatch { .. }));
+}
+
+// ---------- Handler HTTP da recuperação (superfície fina) ----------
+
+use axum::extract::State;
+use axum::Json;
+use std::io::{Read, Write};
+use std::net::TcpListener;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+struct ManifestServer {
+    url: String,
+    stop: Arc<AtomicBool>,
+    handle: Option<std::thread::JoinHandle<()>>,
+}
+
+impl ManifestServer {
+    fn start(body: String) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind manifest server");
+        listener.set_nonblocking(true).expect("nonblocking");
+        let port = listener.local_addr().unwrap().port();
+        let stop = Arc::new(AtomicBool::new(false));
+        let stop_c = Arc::clone(&stop);
+        let handle = std::thread::spawn(move || {
+            while !stop_c.load(Ordering::SeqCst) {
+                match listener.accept() {
+                    Ok((mut stream, _)) => {
+                        stream
+                            .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+                            .ok();
+                        let mut buf = [0u8; 4096];
+                        let _ = stream.read(&mut buf);
+                        let resp = format!(
+                            "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
+                            body.len(),
+                            body
+                        );
+                        let _ = stream.write_all(resp.as_bytes());
+                        let _ = stream.flush();
+                    }
+                    Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                        std::thread::sleep(std::time::Duration::from_millis(10));
+                    }
+                    Err(_) => break,
+                }
+            }
+        });
+        Self {
+            url: format!("http://127.0.0.1:{}/latest.json", port),
+            stop,
+            handle: Some(handle),
+        }
+    }
+}
+
+impl Drop for ManifestServer {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+        if let Some(h) = self.handle.take() {
+            let _ = h.join();
+        }
+    }
+}
+
+#[tokio::test]
+async fn recover_handler_validates_and_dispatches() {
+    let (state, db, _dir) = state_with_catalog();
+
+    // Sem manifest_url → 400 com o erro nomeado, nenhum despacho.
+    let (status, err) = gossnab::post_github_webhook_recover(
+        State(state.clone()),
+        Json(serde_json::json!({})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(err, "ERR_CI_READY_MANIFEST_URL_MISSING");
+    assert!(dispatches_of_kind(&db, "publish-dev").is_empty());
+
+    // Com a URL do manifesto publicado → 202 e o despacho único;
+    // repetir o disparo não duplica.
+    let server = ManifestServer::start(serde_json::to_string(&crate_manifest()).unwrap());
+    let payload = serde_json::json!({ "manifest_url": server.url });
+    let (status, _e) =
+        gossnab::post_github_webhook_recover(State(state.clone()), Json(payload.clone())).await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    assert_eq!(dispatches_of_kind(&db, "publish-dev").len(), 1);
+    let (status, _e) =
+        gossnab::post_github_webhook_recover(State(state.clone()), Json(payload)).await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    assert_eq!(dispatches_of_kind(&db, "publish-dev").len(), 1);
+}
+
+#[tokio::test]
+async fn catalog_fallback_matches_by_name_or_by_full_name() {
+    // Sem banco, o catálogo em memória decide: basta a chave ser o
+    // nome do repo OU o nome completo (a mutação || → && neste
+    // fallback escapou da primeira rodada da fase 7).
+    let entry = RepoEntry {
+        name: "cccp".to_string(),
+        forge: "gambi".to_string(),
+        slug: "lumen/cccp".to_string(),
+        aliases: vec![],
+        description: String::new(),
+        topics: vec![],
+        license: "GPL-3.0".to_string(),
+        website: String::new(),
+        is_upstream: true,
+        is_mirror: false,
+        open_tickets: None,
+        ci_status: vec![],
+        canonical_url: None,
+        server_host: Some("gambi.2lp.in".to_string()),
+    };
+    let facts = parse_ci_ready_notification(&crate_manifest()).unwrap();
+    for key in ["cccp", "lumenpink/cccp"] {
+        let mut state = AppState::default();
+        state
+            .catalog_repos
+            .write()
+            .unwrap()
+            .insert(key.to_string(), entry.clone());
+        let decision = process_ci_ready_notification(&Arc::new(state), &facts);
+        assert!(
+            matches!(decision, CiReadyDecision::Dispatch { .. }),
+            "chave {:?} no catálogo em memória despacha: {:?}",
+            key,
+            decision
+        );
+    }
 }
