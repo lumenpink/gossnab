@@ -97,52 +97,59 @@ pub fn resolve_profile_url(input: &str) -> String {
 /// `version-bump` do gossnab#109, ele entra na lista e o notify
 /// segue sendo a última fase.
 pub fn notify_job_yaml(needs: &[&str]) -> String {
-    let mut yaml = String::new();
-    yaml.push_str("  notify:\n");
-    yaml.push_str("    # Fase final canônica (gossnab#112): avisa o Gossnab uma\n");
-    yaml.push_str("    # única vez por (repo, SHA), com o manifesto de artefatos.\n");
-    yaml.push_str(&format!("    needs: [{}]\n", needs.join(", ")));
-    yaml.push_str("    if: success()\n");
-    yaml.push_str("    runs-on: ubuntu-latest\n");
-    yaml.push_str("    permissions:\n      contents: write\n");
-    yaml.push_str(
-        "    steps:\n\
-         \x20     - name: Baixar os descritores dos artefatos\n\
-         \x20       uses: actions/download-artifact@v4\n\
-         \x20       continue-on-error: true\n\
-         \x20       with:\n\
-         \x20         pattern: descriptor-*\n\
-         \x20         path: descriptors\n\
-         \x20         merge-multiple: true\n\
-         \x20     - name: Montar o manifesto\n\
-         \x20       id: manifest\n\
-         \x20       run: |\n\
-         \x20         count=$(find descriptors -name '*.json' 2>/dev/null | wc -l)\n\
-         \x20         echo \"count=$count\" >> \"$GITHUB_OUTPUT\"\n\
-         \x20         if [ \"$count\" -gt 0 ]; then\n\
-         \x20           jq -s '{repo: \"${{ github.repository }}\", sha: \"${{ github.sha }}\", artifacts: .}' descriptors/*.json > ci-manifest.json\n\
-         \x20         fi\n\
-         \x20     - name: Publicar o manifesto na release latest\n\
-         \x20       if: steps.manifest.outputs.count != '0'\n\
-         \x20       env:\n\
-         \x20         GH_TOKEN: ${{ github.token }}\n\
-         \x20       run: |\n\
-         \x20         gh release view latest >/dev/null 2>&1 || gh release create latest --prerelease --title \"latest (CI)\"\n\
-         \x20         gh release upload latest ci-manifest.json --clobber\n\
-         \x20     - name: Notificar o Gossnab (ci_ready)\n\
-         \x20       if: steps.manifest.outputs.count != '0'\n\
-         \x20       env:\n\
-         \x20         GOSSNAB_NOTIFY_SECRET: ${{ secrets.GOSSNAB_NOTIFY_SECRET }}\n\
-         \x20       run: |\n\
-         \x20         sig=$(openssl dgst -sha256 -hmac \"$GOSSNAB_NOTIFY_SECRET\" ci-manifest.json | sed 's/^.*= //')\n\
-         \x20         curl -fsS -X POST https://gossnab.2lp.in/api/v1/webhooks/github \\\n\
-         \x20           -H \"X-GitHub-Event: ci_ready\" \\\n\
-         \x20           -H \"X-Hub-Signature-256: sha256=$sig\" \\\n\
-         \x20           -H \"Content-Type: application/json\" \\\n\
-         \x20           --data-binary @ci-manifest.json\n",
-    );
-    yaml
+    format!(
+        "  notify:\n\
+        \x20   # Fase final canônica (gossnab#112): avisa o Gossnab uma\n\
+        \x20   # única vez por (repo, SHA), com o manifesto de artefatos.\n\
+        \x20   needs: [{}]\n\
+        \x20   if: success()\n\
+        \x20   runs-on: ubuntu-latest\n\
+        \x20   permissions:\n\
+        \x20     contents: write\n\
+        {}",
+        needs.join(", "),
+        NOTIFY_STEPS
+    )
 }
+
+/// Os passos do job `notify`, como bloco YAML literal — o snippet
+/// é canônico, então o texto é o próprio contrato (a suíte do
+/// molde confere as linhas-chave e a ordem publicar → enviar).
+const NOTIFY_STEPS: &str = r#"    steps:
+      - name: Baixar os descritores dos artefatos
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: descriptor-*
+          path: descriptors
+          merge-multiple: true
+      - name: Montar o manifesto
+        id: manifest
+        run: |
+          count=$(find descriptors -name '*.json' 2>/dev/null | wc -l)
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+          if [ "$count" -gt 0 ]; then
+            jq -s '{repo: "${{ github.repository }}", sha: "${{ github.sha }}", artifacts: .}' descriptors/*.json > ci-manifest.json
+          fi
+      - name: Publicar o manifesto na release latest
+        if: steps.manifest.outputs.count != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view latest >/dev/null 2>&1 || gh release create latest --prerelease --title "latest (CI)"
+          gh release upload latest ci-manifest.json --clobber
+      - name: Notificar o Gossnab (ci_ready)
+        if: steps.manifest.outputs.count != '0'
+        env:
+          GOSSNAB_NOTIFY_SECRET: ${{ secrets.GOSSNAB_NOTIFY_SECRET }}
+        run: |
+          sig=$(openssl dgst -sha256 -hmac "$GOSSNAB_NOTIFY_SECRET" ci-manifest.json | sed 's/^.*= //')
+          curl -fsS -X POST https://gossnab.2lp.in/api/v1/webhooks/github \
+            -H "X-GitHub-Event: ci_ready" \
+            -H "X-Hub-Signature-256: sha256=$sig" \
+            -H "Content-Type: application/json" \
+            --data-binary @ci-manifest.json
+"#;
 
 pub fn generate_license_text(spdx: &str, project_name: &str) -> String {
     let year = "2026";
