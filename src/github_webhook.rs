@@ -551,7 +551,10 @@ pub enum CiReadyDecision {
 /// é o `cd` via `kn delivery` na versão única da entrega.
 pub fn kn_args_for_ci_ready(facts: &CiReadyFacts) -> (&'static str, Vec<String>) {
     if facts.has_crate() {
-        ("publish-dev", kn_args_for_publish(&facts.repo_full_name, &facts.sha))
+        (
+            "publish-dev",
+            kn_args_for_publish(&facts.repo_full_name, &facts.sha),
+        )
     } else {
         let version = facts.delivery_version().unwrap_or("");
         (
@@ -613,12 +616,7 @@ pub fn process_ci_ready_notification(
         .map(|db| db.dispatch_exists(&facts.repo, kind, &facts.sha))
         .unwrap_or(false);
     let decision = decide_ci_ready_dispatch(facts, known, already);
-    if let CiReadyDecision::Dispatch {
-        app,
-        kind,
-        kn_args,
-    } = &decision
-    {
+    if let CiReadyDecision::Dispatch { app, kind, kn_args } = &decision {
         let id = crate::enqueue_and_spawn_kn(state, app, &facts.sha, "dev", kind, kn_args.clone());
         eprintln!(
             "★ [WEBHOOK/GITHUB] ci_ready despachado: {} @ {} via {} (dispatch {})",
@@ -693,8 +691,8 @@ pub fn recover_ci_ready_notification(
             format!("ERR_CI_READY_MANIFEST_FETCH: {}", e)
         }
     })?;
-    let payload: serde_json::Value = serde_json::from_str(&body)
-        .map_err(|e| format!("ERR_CI_READY_MANIFEST_PARSE: {}", e))?;
+    let payload: serde_json::Value =
+        serde_json::from_str(&body).map_err(|e| format!("ERR_CI_READY_MANIFEST_PARSE: {}", e))?;
     let facts = parse_ci_ready_notification(&payload)?;
     Ok(process_ci_ready_notification(state, &facts))
 }

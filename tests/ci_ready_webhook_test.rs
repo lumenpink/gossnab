@@ -21,8 +21,7 @@ use tempfile::tempdir;
 
 const SHA: &str = "0123456789abcdef0123456789abcdef01234567";
 const SECRET: &str = "segredo-de-teste";
-const DIGEST: &str =
-    "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+const DIGEST: &str = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
 fn crate_manifest() -> serde_json::Value {
     serde_json::json!({
@@ -85,7 +84,13 @@ fn parse_rejects_with_named_errors() {
     );
 
     // Cada condição da validação de repo isolada.
-    for repo in ["dono/", "/repo", "dono/repo/extra", "do no/repo", "dono/re po"] {
+    for repo in [
+        "dono/",
+        "/repo",
+        "dono/repo/extra",
+        "do no/repo",
+        "dono/re po",
+    ] {
         let mut bad = crate_manifest();
         bad["repo"] = serde_json::json!(repo);
         assert_eq!(
@@ -244,8 +249,7 @@ async fn notify_dispatches_exactly_once() {
     let (state, db, _dir) = state_with_catalog();
     let (body, sig) = signed_body(&crate_manifest());
 
-    let (status, decision, err) =
-        handle_ci_ready_webhook(&state, Some(SECRET), Some(&sig), &body);
+    let (status, decision, err) = handle_ci_ready_webhook(&state, Some(SECRET), Some(&sig), &body);
     assert_eq!(status, StatusCode::ACCEPTED);
     assert!(err.is_none());
     assert!(
@@ -272,8 +276,7 @@ async fn notify_delivery_manifest_creates_one_cd_dispatch() {
     let (state, db, _dir) = state_with_catalog();
     let (body, sig) = signed_body(&delivery_manifest());
 
-    let (status, decision, _err) =
-        handle_ci_ready_webhook(&state, Some(SECRET), Some(&sig), &body);
+    let (status, decision, _err) = handle_ci_ready_webhook(&state, Some(SECRET), Some(&sig), &body);
     assert_eq!(status, StatusCode::ACCEPTED);
     assert!(matches!(decision, Some(CiReadyDecision::Dispatch { .. })));
     let records = dispatches_of_kind(&db, "cd");
@@ -296,8 +299,7 @@ async fn notify_refusals_dispatch_nothing() {
     let (body, _sig) = signed_body(&crate_manifest());
 
     // Assinatura inválida → 401.
-    let (status, _d, _e) =
-        handle_ci_ready_webhook(&state, Some(SECRET), Some("sha256=zz"), &body);
+    let (status, _d, _e) = handle_ci_ready_webhook(&state, Some(SECRET), Some("sha256=zz"), &body);
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 
     // Sem segredo configurado → 503 (fail-closed).
@@ -317,8 +319,7 @@ async fn notify_refusals_dispatch_nothing() {
     let mut unknown = crate_manifest();
     unknown["repo"] = serde_json::json!("lumenpink/fantasma");
     let (ubody, usig) = signed_body(&unknown);
-    let (status, decision, _e) =
-        handle_ci_ready_webhook(&state, Some(SECRET), Some(&usig), &ubody);
+    let (status, decision, _e) = handle_ci_ready_webhook(&state, Some(SECRET), Some(&usig), &ubody);
     assert_eq!(status, StatusCode::ACCEPTED);
     assert_eq!(
         decision,
@@ -337,12 +338,9 @@ async fn recovery_produces_the_same_single_dispatch() {
     let manifest = serde_json::to_string(&crate_manifest()).expect("json");
     let fetch = move |_url: &str| Ok(manifest.clone());
 
-    let decision = recover_ci_ready_notification(
-        &state,
-        "https://artifacts.2lp.in/cccp/latest.json",
-        &fetch,
-    )
-    .expect("recuperação válida");
+    let decision =
+        recover_ci_ready_notification(&state, "https://artifacts.2lp.in/cccp/latest.json", &fetch)
+            .expect("recuperação válida");
     assert!(matches!(decision, CiReadyDecision::Dispatch { .. }));
     assert_eq!(dispatches_of_kind(&db, "publish-dev").len(), 1);
 
@@ -457,11 +455,9 @@ async fn recover_handler_validates_and_dispatches() {
     let (state, db, _dir) = state_with_catalog();
 
     // Sem manifest_url → 400 com o erro nomeado, nenhum despacho.
-    let (status, err) = gossnab::post_github_webhook_recover(
-        State(state.clone()),
-        Json(serde_json::json!({})),
-    )
-    .await;
+    let (status, err) =
+        gossnab::post_github_webhook_recover(State(state.clone()), Json(serde_json::json!({})))
+            .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(err, "ERR_CI_READY_MANIFEST_URL_MISSING");
     assert!(dispatches_of_kind(&db, "publish-dev").is_empty());
@@ -503,7 +499,7 @@ async fn catalog_fallback_matches_by_name_or_by_full_name() {
     };
     let facts = parse_ci_ready_notification(&crate_manifest()).unwrap();
     for key in ["cccp", "lumenpink/cccp"] {
-        let mut state = AppState::default();
+        let state = AppState::default();
         state
             .catalog_repos
             .write()
