@@ -135,3 +135,26 @@ fn generated_workflow_carries_notify_after_check() {
     assert!(ci.contains("needs: [check]"));
     assert!(ci.contains("if: success()"));
 }
+
+#[test]
+fn notify_snippet_skips_publish_and_send_without_descriptors() {
+    // Repo sem artefato não notifica: o download de descritores
+    // não quebra o job e os passos de publicar/enviar são
+    // portados pela contagem de descritores.
+    let yaml = notify_job_yaml(&["check"]);
+    assert!(
+        yaml.contains("continue-on-error: true"),
+        "download sem descritores não é erro:\n{}",
+        yaml
+    );
+    assert!(
+        yaml.contains("steps.manifest.outputs.count != '0'"),
+        "publicar e enviar só com descritor presente:\n{}",
+        yaml
+    );
+    assert!(
+        yaml.contains("merge-multiple: true"),
+        "descritores de todos os jobs num diretório só:\n{}",
+        yaml
+    );
+}
