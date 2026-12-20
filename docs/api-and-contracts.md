@@ -362,3 +362,48 @@ certificados contra o **store da plataforma**
 embutidas. Ambientes com proxy de saída que intercepta TLS com CA
 instalada no sistema (`SSL_CERT_FILE`/store do SO) funcionam como
 `curl`/`git`, mantendo verificação estrita, sem fallback inseguro.
+
+#### 4.2.2 O molde do notify no Dia Zero (Ticket #112)
+
+O `gossnab new` nasce com a fase final de notificação no workflow
+gerado: o job `notify` é **canônico** — o snippet abaixo é a única
+forma aprovada dele, e repo que o altera à mão sai do contrato.
+
+- **Posição:** `notify` é o último job. `needs` lista **todos** os
+  demais jobs do workflow; quando o workflow tiver o job
+  `version-bump` do molde do gossnab#109, ele entra no `needs` como
+  qualquer outro — o notify continua sendo a última fase, depois do
+  bump, nunca em paralelo com ele.
+- **Gatilho:** `if: success()` — CI que não fechou verde inteira
+  não notifica.
+- **Manifesto por descritores:** cada job que produz artefato
+  publica, como artefato de workflow, um descritor
+  `descriptor-<nome>.json` com os campos do manifesto (`type`,
+  `name`, `version`, `location`, `digest`). O `notify` baixa todos
+  os descritores (`actions/download-artifact`, padrão
+  `descriptor-*`, mesclados) e monta o `ci-manifest.json` com `jq`:
+  `{repo, sha, artifacts: [...]}` — `repo` de `github.repository`,
+  `sha` de `github.sha`. Sem descritores, não há artefato a
+  entregar: os passos de publicação e envio não rodam (o receptor
+  recusaria um manifesto vazio com `ERR_CI_READY_MANIFEST_EMPTY`;
+  o molde não dispara à toa).
+- **Publicação antes do envio:** o mesmo arquivo `ci-manifest.json`
+  é primeiro publicado como asset da release fixa `latest`
+  (`gh release upload latest --clobber`), ficando legível na URL
+  padronizada
+  `https://github.com/<dono>/<repo>/releases/latest/download/ci-manifest.json`
+  — a fonte do disparo por recuperação do §4.2.1 — e só então
+  enviado. Se o envio se perde, a recuperação tem de onde ler.
+- **Envio único e assinado:** um único `POST` pro endpoint do
+  §4.2.1 com o corpo sendo **o próprio arquivo publicado**
+  (`--data-binary @ci-manifest.json` — conteúdo idêntico por
+  construção, não por cópia), cabeçalhos `X-GitHub-Event: ci_ready`
+  e `X-Hub-Signature-256: sha256=<hmac hex>` calculados sobre o
+  arquivo com o segredo `GOSSNAB_NOTIFY_SECRET` dos Actions
+  secrets — o mesmo segredo do receptor (provisão do segredo é da
+  adoção do repo, fora do molde).
+
+O snippet é gerado pela função `notify_job_yaml` do scaffold e
+entrado no workflow do Dia Zero com o `needs` dos jobs que o molde
+gera; a suíte de contrato do molde confere forma, ordem e
+identidade de conteúdo entre o arquivo publicado e o enviado.
