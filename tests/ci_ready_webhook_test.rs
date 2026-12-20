@@ -358,8 +358,8 @@ async fn recovery_failures_are_named_and_dispatch_nothing() {
     assert!(dispatches_of_kind(&db, "cd").is_empty());
 }
 
-#[test]
-fn process_entry_point_matches_handler_decision() {
+#[tokio::test]
+async fn process_entry_point_matches_handler_decision() {
     let (state, _db, _dir) = state_with_catalog();
     let facts = parse_ci_ready_notification(&crate_manifest()).unwrap();
     let decision = process_ci_ready_notification(&state, &facts);

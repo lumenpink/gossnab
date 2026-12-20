@@ -1912,7 +1912,8 @@ pub async fn post_forgejo_webhook(
     path = "/api/v1/webhooks/github",
     request_body = serde_json::Value,
     responses(
-        (status = 202, description = "Webhook GitHub aceito; check_suite verde de repo catalogado despacha o publish da dev pro Kombinat"),
+        (status = 202, description = "Webhook GitHub aceito; check_suite verde de repo catalogado despacha o publish da dev pro Kombinat; o evento ci_ready (notificação explícita com manifesto, Ticket #111) despacha a CD do SHA, uma única vez por (repo, SHA)"),
+        (status = 400, description = "Manifesto ci_ready recusado na validação, com o erro nomeado ERR_CI_READY_*"),
         (status = 401, description = "Assinatura X-Hub-Signature-256 ausente ou inválida"),
         (status = 503, description = "Segredo do webhook não configurado (fail-closed)")
     )
@@ -1927,6 +1928,15 @@ pub async fn post_github_webhook(
     let signature = headers
         .get("x-hub-signature-256")
         .and_then(|v| v.to_str().ok());
+    if event == Some("ci_ready") {
+        let (status, _decision, _err) = crate::github_webhook::handle_ci_ready_webhook(
+            &state,
+            secret.as_deref(),
+            signature,
+            &body,
+        );
+        return status;
+    }
     let (status, _decision) = crate::github_webhook::handle_github_webhook(
         &state,
         secret.as_deref(),
@@ -1935,6 +1945,39 @@ pub async fn post_github_webhook(
         &body,
     );
     status
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/webhooks/github/recover",
+    request_body = serde_json::Value,
+    responses(
+        (status = 202, description = "Manifesto buscado na URL padronizada e decisão aplicada (o mesmo despacho único do notify, ou nenhum se já despachado)"),
+        (status = 400, description = "URL ausente ou manifesto recusado, com o erro nomeado ERR_CI_READY_*")
+    )
+)]
+pub async fn post_github_webhook_recover(
+    State(state): State<Arc<AppState>>,
+    Json(payload): Json<serde_json::Value>,
+) -> (StatusCode, String) {
+    // Disparo por recuperação (Ticket #111): segmento Admin da
+    // matriz de autenticação — token de serviço, como os demais
+    // disparos manuais. Busca o manifesto publicado e aplica a
+    // mesma decisão do notify.
+    let Some(url) = payload["manifest_url"].as_str().filter(|u| !u.is_empty()) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            "ERR_CI_READY_MANIFEST_URL_MISSING".to_string(),
+        );
+    };
+    match crate::github_webhook::recover_ci_ready_notification(
+        &state,
+        url,
+        &crate::github_webhook::fetch_manifest_body,
+    ) {
+        Ok(_decision) => (StatusCode::ACCEPTED, String::new()),
+        Err(e) => (StatusCode::BAD_REQUEST, e),
+    }
 }
 
 #[utoipa::path(
@@ -2010,6 +2053,10 @@ pub fn app_router_with_state(state: Arc<AppState>) -> Router {
         .route("/api/v1/repos/:owner/:repo/health", get(get_repo_health))
         .route("/api/v1/webhooks/forgejo", post(post_forgejo_webhook))
         .route("/api/v1/webhooks/github", post(post_github_webhook))
+        .route(
+            "/api/v1/webhooks/github/recover",
+            post(post_github_webhook_recover),
+        )
         .route("/api/v1/webhooks/sourcehut", post(post_sourcehut_webhook))
         .route(
             "/api/v1/convergence/reconcile",
