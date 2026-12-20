@@ -124,8 +124,8 @@ fn generated_workflow_carries_notify_after_check() {
     let dir = tempdir().expect("tempdir");
     let target = dir.path().join("meu-app");
     scaffold_repository(&opts(target.clone())).expect("scaffold");
-    let ci = std::fs::read_to_string(target.join(".forgejo/workflows/ci.yml"))
-        .expect("workflow gerado");
+    let ci =
+        std::fs::read_to_string(target.join(".forgejo/workflows/ci.yml")).expect("workflow gerado");
     let check_at = ci.find("check:").expect("job check no workflow");
     let notify_at = ci.find("notify:").expect("job notify no workflow gerado");
     assert!(

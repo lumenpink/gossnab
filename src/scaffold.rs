@@ -88,6 +88,62 @@ pub fn resolve_profile_url(input: &str) -> String {
 }
 
 /// Generates complete SPDX license text accepted by GOST / KOLLONTAI-017.
+/// O job `notify` canônico da fase final de CI (Ticket #112 —
+/// contrato em docs/api-and-contracts.md §4.2.2): última fase,
+/// `if: success()`, manifesto montado dos descritores que os
+/// demais jobs publicam, o mesmo `ci-manifest.json` publicado na
+/// release `latest` antes do envio assinado ao receptor do #111.
+/// `needs` lista todos os demais jobs do workflow — com o job
+/// `version-bump` do gossnab#109, ele entra na lista e o notify
+/// segue sendo a última fase.
+pub fn notify_job_yaml(needs: &[&str]) -> String {
+    let mut yaml = String::new();
+    yaml.push_str("  notify:\n");
+    yaml.push_str("    # Fase final canônica (gossnab#112): avisa o Gossnab uma\n");
+    yaml.push_str("    # única vez por (repo, SHA), com o manifesto de artefatos.\n");
+    yaml.push_str(&format!("    needs: [{}]\n", needs.join(", ")));
+    yaml.push_str("    if: success()\n");
+    yaml.push_str("    runs-on: ubuntu-latest\n");
+    yaml.push_str("    permissions:\n      contents: write\n");
+    yaml.push_str(
+        "    steps:\n\
+         \x20     - name: Baixar os descritores dos artefatos\n\
+         \x20       uses: actions/download-artifact@v4\n\
+         \x20       continue-on-error: true\n\
+         \x20       with:\n\
+         \x20         pattern: descriptor-*\n\
+         \x20         path: descriptors\n\
+         \x20         merge-multiple: true\n\
+         \x20     - name: Montar o manifesto\n\
+         \x20       id: manifest\n\
+         \x20       run: |\n\
+         \x20         count=$(find descriptors -name '*.json' 2>/dev/null | wc -l)\n\
+         \x20         echo \"count=$count\" >> \"$GITHUB_OUTPUT\"\n\
+         \x20         if [ \"$count\" -gt 0 ]; then\n\
+         \x20           jq -s '{repo: \"${{ github.repository }}\", sha: \"${{ github.sha }}\", artifacts: .}' descriptors/*.json > ci-manifest.json\n\
+         \x20         fi\n\
+         \x20     - name: Publicar o manifesto na release latest\n\
+         \x20       if: steps.manifest.outputs.count != '0'\n\
+         \x20       env:\n\
+         \x20         GH_TOKEN: ${{ github.token }}\n\
+         \x20       run: |\n\
+         \x20         gh release view latest >/dev/null 2>&1 || gh release create latest --prerelease --title \"latest (CI)\"\n\
+         \x20         gh release upload latest ci-manifest.json --clobber\n\
+         \x20     - name: Notificar o Gossnab (ci_ready)\n\
+         \x20       if: steps.manifest.outputs.count != '0'\n\
+         \x20       env:\n\
+         \x20         GOSSNAB_NOTIFY_SECRET: ${{ secrets.GOSSNAB_NOTIFY_SECRET }}\n\
+         \x20       run: |\n\
+         \x20         sig=$(openssl dgst -sha256 -hmac \"$GOSSNAB_NOTIFY_SECRET\" ci-manifest.json | sed 's/^.*= //')\n\
+         \x20         curl -fsS -X POST https://gossnab.2lp.in/api/v1/webhooks/github \\\n\
+         \x20           -H \"X-GitHub-Event: ci_ready\" \\\n\
+         \x20           -H \"X-Hub-Signature-256: sha256=$sig\" \\\n\
+         \x20           -H \"Content-Type: application/json\" \\\n\
+         \x20           --data-binary @ci-manifest.json\n",
+    );
+    yaml
+}
+
 pub fn generate_license_text(spdx: &str, project_name: &str) -> String {
     let year = "2026";
 
@@ -412,6 +468,11 @@ fn write_common_files(
                    fi\n",
         DEFAULT_FORGE_DOMAIN, ci_steps
     );
+    // A fase final canônica do #112 fecha o workflow gerado: o
+    // notify precisa de todos os jobs que o molde cria (hoje, só o
+    // check; o version-bump do gossnab#109 entra no needs quando o
+    // molde o gerar).
+    let ci_yml = format!("{}\n{}", ci_yml, notify_job_yaml(&["check"]));
     fs::write(workflows_dir.join("ci.yml"), ci_yml).map_err(|e| e.to_string())?;
 
     Ok(())
