@@ -683,12 +683,21 @@ pub trait JwksSource: Send + Sync {
 /// Fonte de produção: GET no JWKS do GitHub com cache de 1h.
 pub struct GithubJwksCache {
     cache: std::sync::Mutex<Option<(std::time::Instant, serde_json::Value)>>,
+    fetcher: fn() -> Result<serde_json::Value, String>,
 }
 
 impl GithubJwksCache {
     pub fn new() -> Self {
+        Self::with_fetcher(Self::fetch)
+    }
+
+    /// O cache com a função de busca injetada: a de produção é o
+    /// GET no GitHub (`Self::fetch`); os testes injetam uma função
+    /// contável para provar a política de cache sem rede.
+    pub fn with_fetcher(fetcher: fn() -> Result<serde_json::Value, String>) -> Self {
         Self {
             cache: std::sync::Mutex::new(None),
+            fetcher,
         }
     }
 
@@ -721,7 +730,7 @@ impl JwksSource for GithubJwksCache {
                 }
             }
         }
-        let doc = Self::fetch()?;
+        let doc = (self.fetcher)()?;
         *self.cache.lock().unwrap() = Some((std::time::Instant::now(), doc.clone()));
         Ok(doc)
     }

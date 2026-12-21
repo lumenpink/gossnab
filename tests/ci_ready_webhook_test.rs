@@ -17,7 +17,8 @@ use gossnab::db::Database;
 use gossnab::github_webhook::{
     check_oidc_manifest_binding, decide_ci_ready_dispatch, handle_ci_ready_webhook,
     parse_ci_ready_notification, process_ci_ready_notification, recover_ci_ready_notification,
-    validate_github_oidc_token, CiReadyDecision, IgnoreReason, JwksSource, CI_READY_OIDC_AUDIENCE,
+    validate_github_oidc_token, CiReadyDecision, GithubJwksCache, IgnoreReason, JwksSource,
+    CI_READY_OIDC_AUDIENCE,
 };
 use gossnab::models::{AppState, RepoEntry};
 use ring::rand::SystemRandom;
@@ -885,4 +886,58 @@ async fn router_rejects_ci_ready_without_oidc_token_with_401() {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+}
+
+// ---------- Política do cache JWKS de produção (fase 7 do #119) ----------
+//
+// A varredura de mutação deixou três sobreviventes no
+// `GithubJwksCache` (a fonte de produção): dois eram a política de
+// cache em si, mortos aqui com a busca injetada e contável; o
+// terceiro é o corpo do GET (`fetch` → documento vazio), que é a
+// fronteira HTTP — coberto pela prova viva contra o JWKS real,
+// registrado no laudo.
+
+static JWKS_FETCH_COUNT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+fn counting_jwks_fetcher() -> Result<serde_json::Value, String> {
+    JWKS_FETCH_COUNT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    Ok(serde_json::json!({"keys": [{"kid": "chave-contavel"}]}))
+}
+
+fn failing_jwks_fetcher() -> Result<serde_json::Value, String> {
+    Err("ERR_CI_READY_OIDC_JWKS_UNAVAILABLE: busca injetada falhou".to_string())
+}
+
+#[test]
+fn jwks_cache_serves_fresh_document_without_refetching() {
+    JWKS_FETCH_COUNT.store(0, std::sync::atomic::Ordering::SeqCst);
+    let cache = GithubJwksCache::with_fetcher(counting_jwks_fetcher);
+    let first = cache.jwks(false).expect("primeira busca");
+    assert_eq!(
+        first["keys"][0]["kid"], "chave-contavel",
+        "o documento servido é o buscado, não um default"
+    );
+    let second = cache.jwks(false).expect("segunda leitura");
+    assert_eq!(first, second);
+    assert_eq!(
+        JWKS_FETCH_COUNT.load(std::sync::atomic::Ordering::SeqCst),
+        1,
+        "dentro do TTL o cache serve sem rebuscar"
+    );
+    let third = cache.jwks(true).expect("rebusca forçada");
+    assert_eq!(third, first);
+    assert_eq!(
+        JWKS_FETCH_COUNT.load(std::sync::atomic::Ordering::SeqCst),
+        2,
+        "force_refresh ignora o cache (rotação de chaves)"
+    );
+}
+
+#[test]
+fn jwks_cache_propagates_fetch_failure() {
+    let cache = GithubJwksCache::with_fetcher(failing_jwks_fetcher);
+    assert!(
+        cache.jwks(false).is_err(),
+        "falha da busca é erro nomeado, nunca documento vazio"
+    );
 }
