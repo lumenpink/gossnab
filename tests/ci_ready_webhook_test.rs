@@ -941,3 +941,53 @@ fn jwks_cache_propagates_fetch_failure() {
         "falha da busca é erro nomeado, nunca documento vazio"
     );
 }
+
+// ---------- Sobreviventes dirigidos da varredura (fase 7 do #119) ----------
+
+#[test]
+fn production_jwks_source_is_a_shared_singleton() {
+    // Mutante dirigido: trocar o OnceLock por um vazamento de uma
+    // instância nova a cada chamada manteria cada validação
+    // correta, mas destruiria o cache compartilhado — toda
+    // requisição rebuscaria o JWKS. A identidade é o contrato.
+    let a = gossnab::github_webhook::production_jwks_source();
+    let b = gossnab::github_webhook::production_jwks_source();
+    assert!(
+        std::ptr::eq(a, b),
+        "a fonte de produção é uma instância única compartilhada"
+    );
+}
+
+#[test]
+fn token_with_padded_signature_segment_validates() {
+    // Mutante dirigido: sem o braço '=' do decoder, o padding
+    // reprova o segmento em vez de encerrar a leitura — e o
+    // contrato do decoder é tolerar o padding (RFC 4648 §5).
+    let token = mint_token(&oidc_claims());
+    let mut parts: Vec<String> = token.split('.').map(str::to_string).collect();
+    while parts[2].len() % 4 != 0 {
+        parts[2].push('=');
+    }
+    let padded = parts.join(".");
+    let claims = validate_github_oidc_token(&padded, &test_jwks(), CI_READY_OIDC_AUDIENCE, NOW)
+        .expect("o decoder tolera o padding do segmento da assinatura");
+    assert_eq!(claims.sha, SHA);
+}
+
+#[test]
+fn signature_segment_with_impossible_length_is_malformed() {
+    // Mutante dirigido: sem a guarda de comprimento (% 4 == 1 é
+    // impossível em base64), o segmento decodifica lixo e a recusa
+    // sai como assinatura inválida — o nome certo é MALFORMED.
+    let token = mint_token(&oidc_claims());
+    let mut parts: Vec<&str> = token.split('.').collect();
+    parts[2] = "AAAAA";
+    let token = parts.join(".");
+    let err = validate_github_oidc_token(&token, &test_jwks(), CI_READY_OIDC_AUDIENCE, NOW)
+        .expect_err("comprimento impossível é malformado");
+    assert!(
+        err.contains("ERR_CI_READY_OIDC_MALFORMED"),
+        "o erro nomeia a malformação: {}",
+        err
+    );
+}
