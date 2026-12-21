@@ -17,8 +17,7 @@ use gossnab::db::Database;
 use gossnab::github_webhook::{
     check_oidc_manifest_binding, decide_ci_ready_dispatch, handle_ci_ready_webhook,
     parse_ci_ready_notification, process_ci_ready_notification, recover_ci_ready_notification,
-    validate_github_oidc_token, CiReadyDecision, IgnoreReason, JwksSource,
-    CI_READY_OIDC_AUDIENCE,
+    validate_github_oidc_token, CiReadyDecision, IgnoreReason, JwksSource, CI_READY_OIDC_AUDIENCE,
 };
 use gossnab::models::{AppState, RepoEntry};
 use ring::rand::SystemRandom;
@@ -32,10 +31,10 @@ const DIGEST: &str = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef012
 /// cunhados em volta dele, sem relógio real.
 const NOW: i64 = 1_800_000_000;
 const TEST_KID: &str = "gossnab-test-key-1";
-const TEST_JWKS_N: &str = "uG3VTdrKkH4bmPXjCmHPb5IJPZU07mgrJg7rbkkabWbiOyNYuXJKA7gvFu9aXhJ0phLppEtu77XrKJyezj2-0A71paL5eCuXnMyMGfaaMsWFv3nusO9ztnYITSsNMNSMZ5vVomyk90Vo-jDs5ImPYbw8Ghsn6VAsH13YnPxdWP_HHoaPuKLXfJOZPB78UrrIgI8gWwjxPwo9e9AuW0ypoifxFmVVGUbME7suWFdeLwQGiSY9Bk_C_fDTWevaf1pg0rm6f0HzOZ5GJKlYioEHseXnXEQt_a-oClqOBOCHgrztYuqNejj1h4a7B_RM6tFtj6cUg71hY_u1hZDA2bno5w";
+const TEST_JWKS_N: &str = "lJTeQbBF13UEDOFnGbgh-mqC_3zatIpZ0U3AvLGgnCTY_GJeZixl5yAtxzC7tYXp875ZIzG_UvhwJdfUTx6I1BtMZzT_klVNvVUFTOPz5iEOF1JPy7KQXtjYlfoLBmlQgnkaiBLthvl0WYyJcdaajPPOudGbgqpRuj7GtFzXISpjrnq_AHXy_Y0TTKl-DfVMo-sBUBCVX656-fILD6VNnh_IFVQLyadceoe7uLNgusJ0yVhWA0ITM7JGMxNoiP8FAO6YDpqMrcUSrZSnh92wPpnW5hW9E83mmKiy6rMX8ZtePSxyFgFiMi2H5VEbJiXxRomIliqaEbqYbJsjylpkCw";
 /// Chave privada RSA de TESTE (PKCS#8 DER em base64), gerada só
 /// pra esta suíte; o par público é o JWKS abaixo. Não protege nada.
-const TEST_KEY_PKCS8_B64: &str = "MIIEowIBAAKCAQEAuG3VTdrKkH4bmPXjCmHPb5IJPZU07mgrJg7rbkkabWbiOyNYuXJKA7gvFu9aXhJ0phLppEtu77XrKJyezj2+0A71paL5eCuXnMyMGfaaMsWFv3nusO9ztnYITSsNMNSMZ5vVomyk90Vo+jDs5ImPYbw8Ghsn6VAsH13YnPxdWP/HHoaPuKLXfJOZPB78UrrIgI8gWwjxPwo9e9AuW0ypoifxFmVVGUbME7suWFdeLwQGiSY9Bk/C/fDTWevaf1pg0rm6f0HzOZ5GJKlYioEHseXnXEQt/a+oClqOBOCHgrztYuqNejj1h4a7B/RM6tFtj6cUg71hY/u1hZDA2bno5wIDAQABAoIBABBbaWosx/91t9Pipv7SOvgdvyUPmTC123HWK+pNoILod5MgKOvVp5vZ149UrjKet2rNTZyNNisbet5QucL39fb1BLNql26hiyJUf+6DkRyEqT6YvWNC8YPSxxy0/0f/6e38g7+SnDT0GoHqGfCRBL7512jHVMxcGHW1uJL/zPWqHz9VE0DKeFYMnkhSZZ3lKeG4d4yUzEe6UHMOFwNJOhJJquN/LN6YHSuV43eKxYdJht2sqsqxbhzbDl6R/AZ6AUfGji84Ud+lqC8sU2/QwiBc1eAHJfIogLF23MrCN9lf3kq2bFlYKykQoj1OVZh84q9yh2OrBmvbnI8FeU2NTyqUCgYEA2Yq7/8B9tsQIaGW9rYo9nvH5+dPPoYC4cx2AIcEdteuZux/gFEz9yVOyi5VomG3/WI6djELKDFQUYuqNSsQcf3HBrCbP72hlSB24v/yt4iwZJ3HvVOD7p8XdsljUPNcK9GqK/oaV0kMPj0bv3CDZ/iebrZzVhmDzIOTGNwP9S3UCgYEA2QiDV1BadVOfBH0eeaVrF64785chUGzKrkZUXMm9QuE5AHcq1rViMRMYpKLripe0SbKmjwY9FV16HgbTpQxC8p+ZO+FilATuVItCpYAgyDT6b04tXwUb1TLHlMu1T6w0k2CLmp4OXnEFzgvQgTvTqyjPw/t5CJiTtJpbeQD1A2sCgYEAjy5oBLIuTCAEpKnqSRGG81myvUMzEsqFHIdbMVxI8Nbr7STSuKngFCW5i3PATyt++EuN2KaRE8I3VM+qRX6Ef0FhRqyZCas9llSxp/Nog0ehGrw72TLnkAqEm4Ep2A110V9asqHkdGrdD+GRt+ILeOOa7I8gXvzqqUjKSaWfjo0CgYBpK5Tp5MhQ/pqaRD9WV3CT4xyuJ9g+7tkwpmgPJruOAzHqJdUegnr4qPZSIZjeajE1XVsVB8Ll7YxVrJ0258AxbmGFAO0SKWmMkodTR8ma+wE4mrulxgX8xESuuCA+YYaAvFIqNNllroNPm64IUgN6d6ZmpB+8qKM662nUM0CHzQKBgDiuSajfBFt5wMZeltIrmmugzqrzCXz+wqJ6/OGBlHTptaVLTmMLsbqJJsAkYCYEknRMKXfm5dkFuzbn0DwyxtB668sUGDgmeMnrQgdKenz9/g10kvYyRQT0JsEBnywtRwZ/fgRp8OreV60iqLwsq+p1/A4vYLZzM5MLIGGylUJQL";
+const TEST_KEY_PKCS8_B64: &str = "MIIEowIBAAKCAQEAlJTeQbBF13UEDOFnGbgh+mqC/3zatIpZ0U3AvLGgnCTY/GJeZixl5yAtxzC7tYXp875ZIzG/UvhwJdfUTx6I1BtMZzT/klVNvVUFTOPz5iEOF1JPy7KQXtjYlfoLBmlQgnkaiBLthvl0WYyJcdaajPPOudGbgqpRuj7GtFzXISpjrnq/AHXy/Y0TTKl+DfVMo+sBUBCVX656+fILD6VNnh/IFVQLyadceoe7uLNgusJ0yVhWA0ITM7JGMxNoiP8FAO6YDpqMrcUSrZSnh92wPpnW5hW9E83mmKiy6rMX8ZtePSxyFgFiMi2H5VEbJiXxRomIliqaEbqYbJsjylpkCwIDAQABAoIBAASJC9XfNaXBZ2CUeZb8QWupNh9h8N6PIcJU8OvEyzPMKCQ9q6TtkmmpvqjHrbQ1HAnvQIH2tk/BlGtQGVBaSHQjrseOYVK9K/wcQDPEk+2pG7V4iHkEJvCsF5Dpu97z5Xmy4hxgSBDEM55Ci9/B5Sic9JPeAPCa2rmGMFzRt1T5uLIXkzkt3EIwRmejyArMmulsd2DZMBo5g69nmezj2sESIkptlMo4vqZDK3advX96RsvSeJASZu2arJa5sdvwsNfaPgMKKHVBMVQy8x4iQd5HkSbK8kClr9NJmd7uGe0hWm+S+IvxmIA4XdXcILMveNJPkWD99zhhApYQ/rJt4cECgYEAw0ODr+EB0TmD00SGRjPAPJLgIbkz7vRj7O8RQ114fDmwqD2fDnsJ96hZ2FFzrb3QyGckVzeqiTQGuXbs8uKzZExmniV3n0nuQqtN+QfaOSVP/ppCCZYieEvQIQGCND0G88q6QKdtOajfdpJFtiCGTriYrueytMWo3pAQrlEJIGECgYEAwswi9ILMh2KF2en7JP328Lxc+GI+stSiVAxZ99xdeZ1GkkC1x9UPYWqFXqG/btICUS3wppsHCzAi6aQu+/8n4AGpHurujtXjXT8Pddu6if7JHIsmsDCqPFgLVAiJ6CVsE08F6AfaCGnvY2R8v0cSM5S5fvs9jopceTw9RaCFi+sCgYAzKDMOFzM0r47cAO304oYQ2KIj87OpfRnY72Fkds6kLTEdQtezIYUg/1halixqbnqOpocc2paxT5IbcQ7vK3m4Y1PXRxWqA+KKUPsirW383suwdpWqkU0Cm0ox+4UzTnHN2WUmnza8joPNOtFMwASwByjpWga12bs+ZBwar1xmwQKBgDUahWT2y18VArxXRvncqhcSop2r2r/Rq7cR7uzdDDZ9I6H3NhcWBC1gZp9XpOJHKg6LYZFprc/k/X+IHK7h7jLpAPvGu+YAdQ0UhdhxYDcCWD0JyjA59A6jSeNMuJuqp/3Tix6oFU454uLLoB5c959MKg1t3GghW/hI7cMvcXilAoGBAI8XwmhKAINsQg75VFFGTArDZld7leCsAh0A85SXtLsgchgCEwizRZUOYFCDSO/hI/ws/3KuuzhyFq+UZmSXKqqcTWnQuhoOJZT84CKcStLS2sd7wCqSeRoGCl1w0jUugWCxJnc5w7rrhQEEqKRlHNbE+Hr9g0VsrMQxtaXdSrHd";
 
 fn crate_manifest() -> serde_json::Value {
     serde_json::json!({
@@ -102,7 +101,11 @@ fn b64url_encode(data: &[u8]) -> String {
     const ALPHA: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
     let mut out = String::new();
     for chunk in data.chunks(3) {
-        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+        let b = [
+            chunk[0],
+            *chunk.get(1).unwrap_or(&0),
+            *chunk.get(2).unwrap_or(&0),
+        ];
         let n = ((b[0] as u32) << 16) | ((b[1] as u32) << 8) | b[2] as u32;
         out.push(ALPHA[(n >> 18) as usize & 63] as char);
         out.push(ALPHA[(n >> 12) as usize & 63] as char);
@@ -161,7 +164,7 @@ fn mint_token_with_kid(claims: &serde_json::Value, kid: &str) -> String {
     );
     let key = test_key_pair();
     let rng = SystemRandom::new();
-    let mut sig = vec![0u8; key.public_modulus_len()];
+    let mut sig = vec![0u8; key.public().modulus_len()];
     key.sign(&RSA_PKCS1_SHA256, &rng, signing_input.as_bytes(), &mut sig)
         .expect("assina");
     format!("{}.{}", signing_input, b64url_encode(&sig))
@@ -354,8 +357,8 @@ fn decide_matrix_ci_ready() {
 #[test]
 fn oidc_valid_token_yields_claims() {
     let token = mint_token(&oidc_claims());
-    let claims =
-        validate_github_oidc_token(&token, &test_jwks(), CI_READY_OIDC_AUDIENCE, NOW).expect("válido");
+    let claims = validate_github_oidc_token(&token, &test_jwks(), CI_READY_OIDC_AUDIENCE, NOW)
+        .expect("válido");
     assert_eq!(claims.repository, "lumenpink/cccp");
     assert_eq!(claims.sha, SHA);
     assert_eq!(claims.jti, "jti-teste-1");
@@ -458,7 +461,8 @@ fn oidc_binding_refusals_are_named() {
     // Repo do token diverge do repo do manifesto.
     let mut c = oidc_claims();
     c["repository"] = serde_json::json!("lumenpink/outro");
-    c["workflow_ref"] = serde_json::json!("lumenpink/outro/.github/workflows/ci.yml@refs/heads/main");
+    c["workflow_ref"] =
+        serde_json::json!("lumenpink/outro/.github/workflows/ci.yml@refs/heads/main");
     c["job_workflow_ref"] = c["workflow_ref"].clone();
     assert_eq!(bind(&c), "ERR_CI_READY_OIDC_REPO_MISMATCH");
 
@@ -469,13 +473,15 @@ fn oidc_binding_refusals_are_named() {
 
     // Workflow que não é o ci.yml do repo.
     let mut c = oidc_claims();
-    c["workflow_ref"] = serde_json::json!("lumenpink/cccp/.github/workflows/deploy.yml@refs/heads/main");
+    c["workflow_ref"] =
+        serde_json::json!("lumenpink/cccp/.github/workflows/deploy.yml@refs/heads/main");
     c["job_workflow_ref"] = c["workflow_ref"].clone();
     assert_eq!(bind(&c), "ERR_CI_READY_OIDC_WORKFLOW_MISMATCH");
 
     // job_workflow_ref divergente, mesmo com workflow_ref certo.
     let mut c = oidc_claims();
-    c["job_workflow_ref"] = serde_json::json!("lumenpink/cccp/.github/workflows/deploy.yml@refs/heads/main");
+    c["job_workflow_ref"] =
+        serde_json::json!("lumenpink/cccp/.github/workflows/deploy.yml@refs/heads/main");
     assert_eq!(bind(&c), "ERR_CI_READY_OIDC_WORKFLOW_MISMATCH");
 
     // Evento incompatível com o notify (só push; tag é push).

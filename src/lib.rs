@@ -1912,10 +1912,10 @@ pub async fn post_forgejo_webhook(
     path = "/api/v1/webhooks/github",
     request_body = serde_json::Value,
     responses(
-        (status = 202, description = "Webhook GitHub aceito; check_suite verde de repo catalogado despacha o publish da dev pro Kombinat; o evento ci_ready (notificação explícita com manifesto, Ticket #111) despacha a CD do SHA, uma única vez por (repo, SHA)"),
+        (status = 202, description = "Webhook GitHub aceito; check_suite verde de repo catalogado despacha o publish da dev pro Kombinat; o evento ci_ready (notificação explícita com manifesto, Ticket #111; autenticação OIDC do GitHub Actions, Ticket #119) despacha a CD do SHA, uma única vez por (repo, SHA)"),
         (status = 400, description = "Manifesto ci_ready recusado na validação, com o erro nomeado ERR_CI_READY_*"),
-        (status = 401, description = "Assinatura X-Hub-Signature-256 ausente ou inválida"),
-        (status = 503, description = "Segredo do webhook não configurado (fail-closed)")
+        (status = 401, description = "Autenticação recusada: assinatura X-Hub-Signature-256 ausente ou inválida (check_suite) ou token OIDC ausente, inválido, sem vínculo com o manifesto ou em replay (ci_ready), com o erro nomeado ERR_CI_READY_OIDC_*"),
+        (status = 503, description = "Fail-closed: segredo do webhook não configurado (check_suite) ou JWKS do GitHub indisponível (ci_ready)")
     )
 )]
 pub async fn post_github_webhook(
@@ -1929,11 +1929,16 @@ pub async fn post_github_webhook(
         .get("x-hub-signature-256")
         .and_then(|v| v.to_str().ok());
     if event == Some("ci_ready") {
+        // Autenticação OIDC do GitHub Actions (Ticket #119): o
+        // token efêmero do run no header Authorization, validado
+        // contra o JWKS do GitHub — sem segredo compartilhado.
+        let authorization = headers.get("authorization").and_then(|v| v.to_str().ok());
         let (status, _decision, _err) = crate::github_webhook::handle_ci_ready_webhook(
             &state,
-            secret.as_deref(),
-            signature,
+            authorization,
             &body,
+            crate::github_webhook::production_jwks_source(),
+            chrono::Utc::now().timestamp(),
         );
         return status;
     }
