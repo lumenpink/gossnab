@@ -1,9 +1,10 @@
-# Espelho de checks pro GitHub Actions.
+# Workflow unico de CI: checks + publicacao da imagem.
 # Contrato: docs/dev/ci-e-espelho-github.md
-# Canonico (Gambi): .forgejo/workflows/ci.yml — este arquivo espelha SOMENTE
-# o job `check` de la. O job de CD nao roda aqui: ele depende de credencial
-# interna da forja e continua exclusivo do workflow canonico.
-name: "CI (checks)"
+# A forja canonica e a Gambi; o GitHub e espelho e executor da CI.
+# Desacoplado (decisao 2026-12-21): nome de imagem derivado do proprio
+# repo (github.repository), autenticacao com o GITHUB_TOKEN do run e
+# nenhum endereco da infra da dona hardcoded.
+name: "CI"
 
 on:
   push:
@@ -46,3 +47,39 @@ jobs:
           if command -v cccp >/dev/null 2>&1; then
             cccp check --strict || true
           fi
+
+  build-and-publish-image:
+    name: "Container — Build & Publish (GHCR)"
+    # Guarda + so publica de main/tag, em push ou dispatch manual.
+    if: github.server_url == 'https://github.com' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    needs: [check]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: "Checkout repository"
+        uses: actions/checkout@v4
+
+      - name: "Compute image tags (repo-derived)"
+        id: img
+        run: |
+          VERSION=$(head -n 1 VERSION | cut -d'+' -f1 | tr -d ' \r\n')
+          echo "image=ghcr.io/${{ github.repository }}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: "Log in to GHCR"
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: "Build image"
+        run: |
+          docker build \
+            -t "${{ steps.img.outputs.image }}:${{ steps.img.outputs.version }}" \
+            -t "${{ steps.img.outputs.image }}:latest" \
+            --build-arg KN_CACHEBUST=${{ github.sha }}-${{ github.run_id }} \
+            -f ./Dockerfile .
+
+      - name: "Push image to GHCR"
+        run: |
+          docker push "${{ steps.img.outputs.image }}:${{ steps.img.outputs.version }}"
+          docker push "${{ steps.img.outputs.image }}:latest"
