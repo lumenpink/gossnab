@@ -60,10 +60,7 @@ fn test_github_workflow_checks_and_publish_contract() {
         "secrets.GITHUB_TOKEN",
         "refs/heads/main",
     ] {
-        assert!(
-            content.contains(needle),
-            "workflow deve conter '{needle}'"
-        );
+        assert!(content.contains(needle), "workflow deve conter '{needle}'");
     }
 
     // Nenhum endereco da infra dela, nenhum segredo alem do GITHUB_TOKEN,
