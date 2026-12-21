@@ -1,9 +1,11 @@
-//! Contrato do molde do notify no Dia Zero (Ticket #112, fase 4).
+//! Contrato do molde do notify no Dia Zero (Ticket #112, fase 4;
+//! autenticação OIDC do Ticket #120).
 //!
 //! O job `notify` gerado pelo `gossnab new` é canônico: última
 //! fase, `if: success()`, manifesto montado dos descritores dos
 //! jobs, o mesmo arquivo publicado na release `latest` e enviado
-//! assinado ao receptor do #111 — contrato permanente em
+//! ao receptor do #111 com o token OIDC efêmero do run — sem
+//! segredo de notify em repo nenhum — contrato permanente em
 //! docs/api-and-contracts.md §4.2.2.
 
 use gossnab::scaffold::{notify_job_yaml, scaffold_repository, ScaffoldOptions};
@@ -81,7 +83,7 @@ fn notify_snippet_builds_manifest_from_descriptors() {
 }
 
 #[test]
-fn notify_snippet_publishes_then_sends_the_same_file_signed() {
+fn notify_snippet_publishes_then_sends_the_same_file_with_oidc() {
     let yaml = notify_job_yaml(&["check"]);
     let publish_at = yaml
         .find("release upload latest")
@@ -103,19 +105,82 @@ fn notify_snippet_publishes_then_sends_the_same_file_signed() {
         yaml
     );
     assert!(
-        yaml.contains("X-Hub-Signature-256: sha256="),
-        "assinatura HMAC no cabeçalho:\n{}",
+        yaml.contains("id-token: write"),
+        "o job pede permissão de emitir o token OIDC:\n{}",
         yaml
     );
     assert!(
-        yaml.contains("secrets.GOSSNAB_NOTIFY_SECRET"),
-        "segredo vem dos Actions secrets:\n{}",
+        yaml.contains("ACTIONS_ID_TOKEN_REQUEST_URL"),
+        "o token vem do endpoint OIDC do Actions:\n{}",
+        yaml
+    );
+    assert!(
+        yaml.contains("audience=gossnab.2lp.in"),
+        "o token é pedido com a audiência declarada do Gossnab:\n{}",
+        yaml
+    );
+    assert!(
+        yaml.contains("Authorization: Bearer"),
+        "o envio autentica com o JWT do run:\n{}",
         yaml
     );
     assert!(
         yaml.contains("https://gossnab.2lp.in/api/v1/webhooks/github"),
         "endpoint público do Gossnab:\n{}",
         yaml
+    );
+}
+
+#[test]
+fn notify_snippet_has_no_notify_secret() {
+    // O desenho OIDC aposenta o segredo por repo: nenhuma menção
+    // ao segredo antigo, a assinatura HMAC ou a Actions secrets no
+    // snippet inteiro (o GH_TOKEN da publicação é o github.token,
+    // não um segredo provisionado).
+    let yaml = notify_job_yaml(&["check"]);
+    assert!(
+        !yaml.contains("GOSSNAB_NOTIFY_SECRET"),
+        "sem o segredo antigo:\n{}",
+        yaml
+    );
+    assert!(
+        !yaml.contains("X-Hub-Signature-256"),
+        "sem assinatura HMAC:\n{}",
+        yaml
+    );
+    assert!(
+        !yaml.contains("secrets."),
+        "sem referência a Actions secrets:\n{}",
+        yaml
+    );
+    assert!(
+        !yaml.contains("openssl"),
+        "sem o cálculo HMAC via openssl:\n{}",
+        yaml
+    );
+}
+
+#[test]
+fn generated_workflow_notify_uses_oidc_without_secrets() {
+    let dir = tempdir().expect("tempdir");
+    let target = dir.path().join("meu-app");
+    scaffold_repository(&opts(target.clone())).expect("scaffold");
+    let ci =
+        std::fs::read_to_string(target.join(".forgejo/workflows/ci.yml")).expect("workflow gerado");
+    assert!(
+        ci.contains("id-token: write"),
+        "workflow gerado pede o token OIDC:\n{}",
+        ci
+    );
+    assert!(
+        ci.contains("Authorization: Bearer"),
+        "workflow gerado envia o JWT:\n{}",
+        ci
+    );
+    assert!(
+        !ci.contains("GOSSNAB_NOTIFY_SECRET"),
+        "workflow gerado sem o segredo antigo:\n{}",
+        ci
     );
 }
 
