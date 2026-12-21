@@ -880,7 +880,9 @@ async fn router_rejects_ci_ready_without_oidc_token_with_401() {
                 .uri("/api/v1/webhooks/github")
                 .header("x-github-event", "ci_ready")
                 .header("content-type", "application/json")
-                .body(Body::from(serde_json::to_string(&crate_manifest()).unwrap()))
+                .body(Body::from(
+                    serde_json::to_string(&crate_manifest()).unwrap(),
+                ))
                 .unwrap(),
         )
         .await
@@ -965,7 +967,7 @@ fn token_with_padded_signature_segment_validates() {
     // contrato do decoder é tolerar o padding (RFC 4648 §5).
     let token = mint_token(&oidc_claims());
     let mut parts: Vec<String> = token.split('.').map(str::to_string).collect();
-    while parts[2].len() % 4 != 0 {
+    while !parts[2].len().is_multiple_of(4) {
         parts[2].push('=');
     }
     let padded = parts.join(".");
