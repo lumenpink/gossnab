@@ -37,6 +37,7 @@ name = "gossnabd"
 path = "src/bin/gossnabd.rs"
 
 [dev-dependencies]
+ring = "0.17"
 tower = { version = "0.4", features = ["util"] }
 http-body-util = "0.1"
 tempfile = "3"
