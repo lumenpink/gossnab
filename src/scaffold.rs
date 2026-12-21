@@ -92,7 +92,9 @@ pub fn resolve_profile_url(input: &str) -> String {
 /// contrato em docs/api-and-contracts.md §4.2.2): última fase,
 /// `if: success()`, manifesto montado dos descritores que os
 /// demais jobs publicam, o mesmo `ci-manifest.json` publicado na
-/// release `latest` antes do envio assinado ao receptor do #111.
+/// release `latest` antes do envio ao receptor do #111,
+/// autenticado com o token OIDC efêmero do run (Ticket #120 —
+/// sem segredo de notify em repo nenhum).
 /// `needs` lista todos os demais jobs do workflow — com o job
 /// `version-bump` do gossnab#109, ele entra na lista e o notify
 /// segue sendo a última fase.
@@ -106,6 +108,7 @@ pub fn notify_job_yaml(needs: &[&str]) -> String {
         \x20   runs-on: ubuntu-latest\n\
         \x20   permissions:\n\
         \x20     contents: write\n\
+        \x20     id-token: write\n\
         {}",
         needs.join(", "),
         NOTIFY_STEPS
@@ -140,13 +143,11 @@ const NOTIFY_STEPS: &str = r#"    steps:
           gh release upload latest ci-manifest.json --clobber
       - name: Notificar o Gossnab (ci_ready)
         if: steps.manifest.outputs.count != '0'
-        env:
-          GOSSNAB_NOTIFY_SECRET: ${{ secrets.GOSSNAB_NOTIFY_SECRET }}
         run: |
-          sig=$(openssl dgst -sha256 -hmac "$GOSSNAB_NOTIFY_SECRET" ci-manifest.json | sed 's/^.*= //')
+          token=$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=gossnab.2lp.in" | jq -r .value)
           curl -fsS -X POST https://gossnab.2lp.in/api/v1/webhooks/github \
             -H "X-GitHub-Event: ci_ready" \
-            -H "X-Hub-Signature-256: sha256=$sig" \
+            -H "Authorization: Bearer $token" \
             -H "Content-Type: application/json" \
             --data-binary @ci-manifest.json
 "#;
