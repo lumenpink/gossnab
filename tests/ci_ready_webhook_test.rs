@@ -858,3 +858,31 @@ async fn catalog_fallback_matches_by_name_or_by_full_name() {
         );
     }
 }
+
+/// Fase 7 do #119 — teste dirigido ao mutante sobrevivente de
+/// `src/lib.rs` (`post_github_webhook -> StatusCode` por
+/// `Default::default()`): a rota real, via `app_router_with_state`,
+/// responde 401 a um `ci_ready` sem token OIDC — nunca o 200 do
+/// mutante. Sem header Authorization a recusa é anterior ao JWKS,
+/// então o teste é hermético.
+#[tokio::test]
+async fn router_rejects_ci_ready_without_oidc_token_with_401() {
+    use axum::body::Body;
+    use axum::http::Request;
+    use tower::ServiceExt;
+
+    let app = gossnab::app_router_with_state(Arc::new(AppState::default()));
+    let response = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/webhooks/github")
+                .header("x-github-event", "ci_ready")
+                .header("content-type", "application/json")
+                .body(Body::from(serde_json::to_string(&crate_manifest()).unwrap()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+}
