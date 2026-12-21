@@ -1,46 +1,80 @@
 # CI e espelho no GitHub
 
-Contrato permanente de como a CI do gossnab se divide entre as duas forjas.
+Contrato permanente de como a CI do gossnab roda.
 
-## Canônica
+## Canônica e papéis
 
-A forja canônica é a Gambi (`gambi.2lp.in/lumen/gossnab`): tickets, PRs,
-ciclo cccp e releases nascem e fecham lá. O GitHub
-(`github.com/lumenpink/gossnab`) é espelho público (vitrine) e runner
-externo de checks, alimentado por push mirror da Gambi
-(`sync_on_commit`, conferido sincronizado em 2026-12-15).
+- A forja canônica é a Gambi (`gambi.2lp.in/lumen/gossnab`): código,
+  tickets, PRs, ciclo cccp e merges nascem e fecham lá.
+- O GitHub (`github.com/lumenpink/gossnab`) é espelho público por push
+  mirror (`sync_on_commit`) e **executor de toda a CI** — checks e
+  publicação de artefatos (decisão da Lumen, 2026-12-20: toda a CI roda
+  no GitHub, teste e deploy de artefato; a entrega em casa é camada
+  separada, do Kombinat).
+- O runner local da forja está aposentado, salvo caso pontual decidido
+  por ela; o Actions da Gambi está desligado nos repos.
 
-A virada de canônica pro GitHub é decisão separada, fora deste contrato:
-enquanto ela não for tomada, issues e PRs vivem na Gambi.
+## Workflow único
 
-## Workflows
+`.github/workflows/ci.yml` é o único workflow do repo. O
+`.forgejo/workflows/` foi removido por inteiro (gossnab#110). Todos os
+jobs carregam a guarda `if: github.server_url == 'https://github.com'`:
+se a Forgejo ler o arquivo pelo fallback, os jobs são pulados sem
+custo.
 
-- `.forgejo/workflows/ci.yml` — workflow canônico da Gambi. Roda o job
-  `check` (fmt, clippy, testes e auditoria cccp condicional, em
-  `ubuntu-latest`, sem contêiner hermético) e o job
-  `build-and-deploy-docker` (build/push da imagem pra `gambi.2lp.in` e
-  publicação do release marker que dispara o CD da stack autohospedada,
-  com segredos da forja). Não mover nem separar: o
-  `build-and-deploy-docker` é CD interno e continua exclusivo deste
-  arquivo.
-- `.github/workflows/ci.yml` — espelho de checks pro GitHub Actions.
-  Contém **somente** o job de checks, equivalente ao job `check`
-  canônico (mesmos comandos, mesma ordem), em `ubuntu-latest`, sem
-  contêiner e sem segredos: as dependências do `Cargo.lock` são todas do
-  crates.io, então o job não precisa de registro interno nem de
-  `crates.2lp.in`. O passo de auditoria do cccp é condicional e se
-  auto-omite onde o binário não existe, como no canônico. O job tem a
-  guarda `if: github.server_url == 'https://github.com'`: se a Forgejo
-  ler este arquivo pelo fallback, o job é pulado sem custo.
+Jobs:
 
-O Actions do espelho precisa estar habilitado no GitHub (repo criado
-por push mirror nasce com Actions desabilitado; habilitado via API em
-2026-12-15).
+- `check` — `cargo fmt --check`, `cargo clippy --all-targets -- -D
+  warnings`, `cargo test --all-targets` e a auditoria cccp condicional,
+  que se auto-omite onde o binário não existe. Em `ubuntu-latest`, sem
+  contêiner e sem registro interno: as dependências do `Cargo.lock` são
+  todas do crates.io.
+- `build-and-publish-image` — roda em push pra `main`, em tag `v*` ou
+  em `workflow_dispatch`, sempre depois do `check` verde. Builda a
+  imagem do `Dockerfile` e publica no **GHCR do próprio repo**:
+  `ghcr.io/${{ github.repository }}`, com a tag da VERSION canônica
+  (arquivo `VERSION`, sem o metadado de build) e a tag `latest`.
+  Autenticação com o `GITHUB_TOKEN` do run (`packages: write`), sem
+  segredo de infra. O build-arg `KN_CACHEBUST` (sha + run id) força a
+  renovação do `kn` e do `cccp` que o `Dockerfile` baixa dos pacotes
+  genéricos públicos da Gambi.
+
+## Desacoplamento (decisão dela, 2026-12-21)
+
+- Nenhum endereço da infra dela hardcoded no workflow: nomes de imagem
+  e destinos de artefato derivam do contexto do próprio repo
+  (`github.repository`, GHCR do repo) ou de variáveis do repo.
+- Passo que depender de variável do repo não setada é **pulado como
+  verde**: quem clonar e rodar o workflow sem a infra dela vê a esteira
+  passar.
+- O passo de *release marker* (PUT no registro da Gambi pra disparar o
+  CD da stack autohospedada) foi aposentado junto com o workflow da
+  forja: a entrega em casa consome a imagem publicada no GHCR, e a
+  notificação pós-verde segue o desenho do molde notify/OIDC — a
+  adoção dele por repo é fatia separada deste contrato.
+
+## Deploy em casa
+
+Fora deste workflow: o nó de casa puxa a imagem publicada no GHCR e
+recria o contêiner (veículo tulipa-infra#228). Este workflow nunca faz
+SSH, `docker compose` nem reset de contêiner.
 
 ## Regra de sincronia
 
-Quem muda o job de checks muda os dois arquivos no mesmo ciclo,
-mantendo comandos e ordem idênticos. O teste
-`tests/github_workflow_test.rs` trava a equivalência, a guarda, e a
-ausência de segredos, de CD e de registro interno no workflow do
-GitHub.
+Quem muda os jobs muda no mesmo ciclo os testes de contrato —
+`tests/github_workflow_test.rs` e
+`tests/container_conformance_test.rs` — que travam: a guarda, os
+comandos de check, a publicação derivada do repo, a ausência do
+`.forgejo/workflows/` e a ausência de endereços da infra e de segredos
+além do `GITHUB_TOKEN`.
+
+## Histórico
+
+Até 2026-12-20 a CI era dividida: `.forgejo/workflows/ci.yml` canônico
+com `check` + `build-and-deploy-docker` (build/push pro registro da
+Gambi e release marker) e `.github/workflows/ci.yml` como espelho só de
+checks, com Actions do espelho habilitado via API em 2026-12-15. As
+specs `docs/specs/spec-15-ci-cd-docker-image-gossnabd.md` e
+`docs/specs/spec-30-delegar-cd-kombinat.md` descrevem aquele desenho e
+estão **superseded** por este contrato e pelas decisões de
+2026-12-20/21.
