@@ -223,3 +223,25 @@ fn notify_snippet_skips_publish_and_send_without_descriptors() {
         yaml
     );
 }
+
+#[test]
+fn notify_snippet_token_request_line_is_exact() {
+    // Mutação dirigida da fase 7 do #120: o cargo-mutants não
+    // muta o literal do snippet, então a linha que pede o token é
+    // fixada por inteiro — trocar o parâmetro da audiência, o
+    // endpoint ou a extração do `.value` quebra este teste, não
+    // passa despercebido pelas asserções soltas de presença.
+    let yaml = notify_job_yaml(&["check"]);
+    assert!(
+        yaml.contains(
+            "curl -fsS -H \"Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN\" \"$ACTIONS_ID_TOKEN_REQUEST_URL&audience=gossnab.2lp.in\" | jq -r .value"
+        ),
+        "a linha do pedido do token OIDC é exata:\n{}",
+        yaml
+    );
+    assert!(
+        yaml.contains("-H \"Authorization: Bearer $token\""),
+        "o envio usa o token extraído:\n{}",
+        yaml
+    );
+}
