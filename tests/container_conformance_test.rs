@@ -94,20 +94,30 @@ async fn test_healthz_endpoint() {
 
 #[test]
 fn test_ci_docker_pipeline_conformance() {
-    let ci_yaml = fs::read_to_string(".forgejo/workflows/ci.yml")
-        .expect(".forgejo/workflows/ci.yml deve existir");
+    // Contrato novo (gossnab#110): a CI roda so no GitHub e a imagem e
+    // publicada no GHCR do proprio repo; o workflow da forja nao existe.
+    assert!(
+        !std::path::Path::new(".forgejo/workflows/ci.yml").exists(),
+        ".forgejo/workflows/ci.yml nao deve existir: a CI roda so no GitHub"
+    );
+    let ci_yaml = fs::read_to_string(".github/workflows/ci.yml")
+        .expect(".github/workflows/ci.yml deve existir");
 
     assert!(
-        ci_yaml.contains("build-and-deploy-docker:"),
-        "Workflow deve conter o job build-and-deploy-docker"
+        ci_yaml.contains("build-and-publish-image:"),
+        "Workflow deve conter o job build-and-publish-image"
     );
     assert!(
-        ci_yaml.contains("docker build -t gambi.2lp.in/lumen/gossnab:latest"),
-        "Workflow deve compilar a tag gambi.2lp.in/lumen/gossnab:latest"
+        ci_yaml.contains("ghcr.io/${{ github.repository }}"),
+        "Workflow deve publicar a imagem no GHCR derivado do proprio repo"
     );
     assert!(
-        ci_yaml.contains("docker push gambi.2lp.in/lumen/gossnab:latest"),
-        "Workflow deve fazer push para gambi.2lp.in/lumen/gossnab:latest"
+        ci_yaml.contains("docker build") && ci_yaml.contains("docker push"),
+        "Workflow deve buildar e publicar a imagem"
+    );
+    assert!(
+        !ci_yaml.contains("gambi.2lp.in"),
+        "Workflow nao deve referenciar a infra da dona: publicacao e no GHCR do repo"
     );
     assert!(
         ci_yaml.contains("refs/heads/main"),
