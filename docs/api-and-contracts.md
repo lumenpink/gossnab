@@ -395,14 +395,21 @@ forma aprovada dele, e repo que o altera à mão sai do contrato.
   `https://github.com/<dono>/<repo>/releases/latest/download/ci-manifest.json`
   — a fonte do disparo por recuperação do §4.2.1 — e só então
   enviado. Se o envio se perde, a recuperação tem de onde ler.
-- **Envio único e assinado:** um único `POST` pro endpoint do
-  §4.2.1 com o corpo sendo **o próprio arquivo publicado**
-  (`--data-binary @ci-manifest.json` — conteúdo idêntico por
-  construção, não por cópia), cabeçalhos `X-GitHub-Event: ci_ready`
-  e `X-Hub-Signature-256: sha256=<hmac hex>` calculados sobre o
-  arquivo com o segredo `GOSSNAB_NOTIFY_SECRET` dos Actions
-  secrets — o mesmo segredo do receptor (provisão do segredo é da
-  adoção do repo, fora do molde).
+- **Envio único autenticado por OIDC (gossnab#120):** um único
+  `POST` pro endpoint do §4.2.1 com o corpo sendo **o próprio
+  arquivo publicado** (`--data-binary @ci-manifest.json` —
+  conteúdo idêntico por construção, não por cópia), cabeçalhos
+  `X-GitHub-Event: ci_ready` e `Authorization: Bearer <jwt>`, onde
+  o JWT é o **token OIDC efêmero do próprio run**: o job declara
+  `permissions: id-token: write` (além do `contents: write` que a
+  publicação usa) e pede o token ao endpoint OIDC do Actions com
+  a audiência declarada do Gossnab (`gossnab.2lp.in`, §4.2.1).
+  **Não há segredo de notify** — nada a provisionar nos Actions
+  secrets na adoção, nada a rotacionar: a confiança ancora na
+  identidade que o GitHub assina a cada run, e o receptor valida
+  emissor, audiência, janela e o vínculo dos claims com o
+  manifesto (§4.2.1). O HMAC com segredo por repo do #112 está
+  aposentado.
 
 O snippet é gerado pela função `notify_job_yaml` do scaffold e
 entrado no workflow do Dia Zero com o `needs` dos jobs que o molde
