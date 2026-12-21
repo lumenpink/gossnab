@@ -308,13 +308,13 @@ paths:
         required: true
       responses:
         '202':
-          description: 'Webhook GitHub aceito; check_suite verde de repo catalogado despacha o publish da dev pro Kombinat; o evento ci_ready (notificação explícita com manifesto, Ticket #111) despacha a CD do SHA, uma única vez por (repo, SHA)'
+          description: 'Webhook GitHub aceito; check_suite verde de repo catalogado despacha o publish da dev pro Kombinat; o evento ci_ready (notificação explícita com manifesto, Ticket #111; autenticação OIDC do GitHub Actions, Ticket #119) despacha a CD do SHA, uma única vez por (repo, SHA)'
         '400':
           description: Manifesto ci_ready recusado na validação, com o erro nomeado ERR_CI_READY_*
         '401':
-          description: Assinatura X-Hub-Signature-256 ausente ou inválida
+          description: 'Autenticação recusada: assinatura X-Hub-Signature-256 ausente ou inválida (check_suite) ou token OIDC ausente, inválido, sem vínculo com o manifesto ou em replay (ci_ready), com o erro nomeado ERR_CI_READY_OIDC_*'
         '503':
-          description: Segredo do webhook não configurado (fail-closed)
+          description: 'Fail-closed: segredo do webhook não configurado (check_suite) ou JWKS do GitHub indisponível (ci_ready)'
   /api/v1/webhooks/sourcehut:
     post:
       tags:

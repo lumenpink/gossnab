@@ -626,22 +626,396 @@ pub fn process_ci_ready_notification(
     decision
 }
 
+// ---------- OIDC do GitHub Actions (Ticket #119) ----------
+//
+// O `ci_ready` autentica com o token OIDC efêmero do run — sem
+// segredo compartilhado (o HMAC do #111 está aposentado neste
+// caminho, sem fallback). A validação é na borda e fail-closed:
+// assinatura RS256 contra o JWKS do GitHub, emissor e audiência
+// exatos, janela de validade do run, vínculo dos claims com o
+// manifesto e replay por `jti`. Contrato em
+// docs/api-and-contracts.md §4.2.1.
+
+/// Emissor canônico dos tokens OIDC do GitHub Actions.
+pub const GITHUB_OIDC_ISSUER: &str = "https://token.actions.githubusercontent.com";
+/// Documento JWKS do emissor (chaves de assinatura, com rotação).
+pub const GITHUB_OIDC_JWKS_URL: &str =
+    "https://token.actions.githubusercontent.com/.well-known/jwks";
+/// Audiência declarada do Gossnab: o molde pede o token com ela e
+/// o receptor só aceita ela (constante do contrato, §4.2.1).
+pub const CI_READY_OIDC_AUDIENCE: &str = "gossnab.2lp.in";
+
+const ERR_OIDC_MISSING: &str = "ERR_CI_READY_OIDC_MISSING";
+const ERR_OIDC_MALFORMED: &str = "ERR_CI_READY_OIDC_MALFORMED";
+const ERR_OIDC_UNKNOWN_KID: &str = "ERR_CI_READY_OIDC_UNKNOWN_KID";
+const ERR_OIDC_SIGNATURE_INVALID: &str = "ERR_CI_READY_OIDC_SIGNATURE_INVALID";
+const ERR_OIDC_ISSUER_INVALID: &str = "ERR_CI_READY_OIDC_ISSUER_INVALID";
+const ERR_OIDC_AUDIENCE_INVALID: &str = "ERR_CI_READY_OIDC_AUDIENCE_INVALID";
+const ERR_OIDC_EXPIRED: &str = "ERR_CI_READY_OIDC_EXPIRED";
+const ERR_OIDC_REPO_MISMATCH: &str = "ERR_CI_READY_OIDC_REPO_MISMATCH";
+const ERR_OIDC_SHA_MISMATCH: &str = "ERR_CI_READY_OIDC_SHA_MISMATCH";
+const ERR_OIDC_WORKFLOW_MISMATCH: &str = "ERR_CI_READY_OIDC_WORKFLOW_MISMATCH";
+const ERR_OIDC_EVENT_MISMATCH: &str = "ERR_CI_READY_OIDC_EVENT_MISMATCH";
+const ERR_OIDC_REPLAY: &str = "ERR_CI_READY_OIDC_REPLAY";
+const ERR_OIDC_JWKS_UNAVAILABLE: &str = "ERR_CI_READY_OIDC_JWKS_UNAVAILABLE";
+
+/// Claims validados de um token OIDC do GitHub Actions — quem sai
+/// da validação é fato íntegro (parse, don't validate).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GithubOidcClaims {
+    pub repository: String,
+    pub sha: String,
+    pub jti: String,
+    pub exp: i64,
+    pub iat: i64,
+    pub workflow_ref: String,
+    pub job_workflow_ref: Option<String>,
+    pub event_name: String,
+}
+
+/// Fonte do documento JWKS: a de produção busca no GitHub e
+/// cacheia; os testes injetam um documento fixo. `force_refresh`
+/// ignora o cache (rotação de chaves: `kid` desconhecido).
+pub trait JwksSource: Send + Sync {
+    fn jwks(&self, force_refresh: bool) -> Result<serde_json::Value, String>;
+}
+
+/// Fonte de produção: GET no JWKS do GitHub com cache de 1h.
+pub struct GithubJwksCache {
+    cache: std::sync::Mutex<Option<(std::time::Instant, serde_json::Value)>>,
+    fetcher: fn() -> Result<serde_json::Value, String>,
+}
+
+impl GithubJwksCache {
+    pub fn new() -> Self {
+        Self::with_fetcher(Self::fetch)
+    }
+
+    /// O cache com a função de busca injetada: a de produção é o
+    /// GET no GitHub (`Self::fetch`); os testes injetam uma função
+    /// contável para provar a política de cache sem rede.
+    pub fn with_fetcher(fetcher: fn() -> Result<serde_json::Value, String>) -> Self {
+        Self {
+            cache: std::sync::Mutex::new(None),
+            fetcher,
+        }
+    }
+
+    fn fetch() -> Result<serde_json::Value, String> {
+        let mut resp = ureq::get(GITHUB_OIDC_JWKS_URL)
+            .header("User-Agent", "gossnab/1.0.0")
+            .header("Accept", "application/json")
+            .call()
+            .map_err(|e| format!("{}: {}", ERR_OIDC_JWKS_UNAVAILABLE, e))?;
+        resp.body_mut()
+            .read_json()
+            .map_err(|e| format!("{}: {}", ERR_OIDC_JWKS_UNAVAILABLE, e))
+    }
+}
+
+impl Default for GithubJwksCache {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl JwksSource for GithubJwksCache {
+    fn jwks(&self, force_refresh: bool) -> Result<serde_json::Value, String> {
+        const TTL: std::time::Duration = std::time::Duration::from_secs(3600);
+        if !force_refresh {
+            let guard = self.cache.lock().unwrap();
+            if let Some((at, doc)) = guard.as_ref() {
+                if at.elapsed() < TTL {
+                    return Ok(doc.clone());
+                }
+            }
+        }
+        let doc = (self.fetcher)()?;
+        *self.cache.lock().unwrap() = Some((std::time::Instant::now(), doc.clone()));
+        Ok(doc)
+    }
+}
+
+/// A fonte JWKS do processo (cache compartilhado entre requests).
+pub fn production_jwks_source() -> &'static GithubJwksCache {
+    static SOURCE: std::sync::OnceLock<GithubJwksCache> = std::sync::OnceLock::new();
+    SOURCE.get_or_init(GithubJwksCache::new)
+}
+
+/// Decodifica base64url (RFC 4648 §5, sem padding obrigatório).
+/// Caractere fora do alfabeto ou comprimento impossível → `None`.
+fn base64url_decode(s: &str) -> Option<Vec<u8>> {
+    let mut vals = Vec::with_capacity(s.len());
+    for c in s.chars() {
+        let v = match c {
+            'A'..='Z' => c as u32 - 'A' as u32,
+            'a'..='z' => c as u32 - 'a' as u32 + 26,
+            '0'..='9' => c as u32 - '0' as u32 + 52,
+            '-' => 62,
+            '_' => 63,
+            '=' => break,
+            _ => return None,
+        };
+        vals.push(v);
+    }
+    if vals.len() % 4 == 1 {
+        return None;
+    }
+    let mut out = Vec::with_capacity(vals.len() * 3 / 4);
+    for chunk in vals.chunks(4) {
+        let n = chunk.iter().fold(0u32, |acc, &v| (acc << 6) | v) << (6 * (4 - chunk.len()));
+        out.push((n >> 16) as u8);
+        if chunk.len() > 2 {
+            out.push((n >> 8) as u8);
+        }
+        if chunk.len() > 3 {
+            out.push(n as u8);
+        }
+    }
+    Some(out)
+}
+
+/// O `kid` do header de um JWT, sem confiar em nada dele — serve
+/// só pra decidir a rebusca do JWKS antes da validação de verdade.
+pub fn oidc_token_kid(token: &str) -> Option<String> {
+    let header_b64 = token.split('.').next()?;
+    let header: serde_json::Value = serde_json::from_slice(&base64url_decode(header_b64)?).ok()?;
+    header["kid"].as_str().map(|s| s.to_string())
+}
+
+/// O JWKS tem uma chave com este `kid`?
+pub fn jwks_has_kid(jwks: &serde_json::Value, kid: &str) -> bool {
+    jwks["keys"]
+        .as_array()
+        .is_some_and(|keys| keys.iter().any(|k| k["kid"].as_str() == Some(kid)))
+}
+
+fn der_write_len(out: &mut Vec<u8>, len: usize) {
+    if len < 0x80 {
+        out.push(len as u8);
+    } else if len < 0x100 {
+        out.push(0x81);
+        out.push(len as u8);
+    } else {
+        out.push(0x82);
+        out.push((len >> 8) as u8);
+        out.push(len as u8);
+    }
+}
+
+fn der_write_integer(out: &mut Vec<u8>, bytes: &[u8]) {
+    let mut content: &[u8] = bytes;
+    while content.len() > 1 && content[0] == 0 {
+        content = &content[1..];
+    }
+    let pad = content.first().is_some_and(|b| b & 0x80 != 0);
+    out.push(0x02);
+    der_write_len(out, content.len() + usize::from(pad));
+    if pad {
+        out.push(0);
+    }
+    out.extend_from_slice(content);
+}
+
+/// Monta o DER de `RSAPublicKey ::= SEQUENCE { modulus, exponent }`
+/// a partir dos inteiros crus do JWK — o formato que o `ring`
+/// espera pra verificação RSA.
+fn rsa_public_key_der(n: &[u8], e: &[u8]) -> Vec<u8> {
+    let mut content = Vec::new();
+    der_write_integer(&mut content, n);
+    der_write_integer(&mut content, e);
+    let mut der = vec![0x30];
+    der_write_len(&mut der, content.len());
+    der.extend_from_slice(&content);
+    der
+}
+
+/// Valida um token OIDC do GitHub Actions contra o JWKS: forma,
+/// assinatura RS256, emissor, audiência e janela de validade.
+/// Qualquer recusa é um erro nomeado `ERR_CI_READY_OIDC_*`.
+pub fn validate_github_oidc_token(
+    token: &str,
+    jwks: &serde_json::Value,
+    expected_audience: &str,
+    now: i64,
+) -> Result<GithubOidcClaims, String> {
+    let parts: Vec<&str> = token.split('.').collect();
+    if parts.len() != 3 {
+        return Err(ERR_OIDC_MALFORMED.to_string());
+    }
+    let header_bytes = base64url_decode(parts[0]).ok_or(ERR_OIDC_MALFORMED)?;
+    let header: serde_json::Value =
+        serde_json::from_slice(&header_bytes).map_err(|_| ERR_OIDC_MALFORMED)?;
+    if header["alg"].as_str() != Some("RS256") {
+        return Err(ERR_OIDC_MALFORMED.to_string());
+    }
+    let kid = header["kid"].as_str().ok_or(ERR_OIDC_MALFORMED)?;
+    let key = jwks["keys"]
+        .as_array()
+        .and_then(|keys| {
+            keys.iter()
+                .find(|k| k["kid"].as_str() == Some(kid) && k["kty"].as_str() == Some("RSA"))
+        })
+        .ok_or(ERR_OIDC_UNKNOWN_KID)?;
+    let n = key["n"]
+        .as_str()
+        .and_then(base64url_decode)
+        .ok_or(ERR_OIDC_UNKNOWN_KID)?;
+    let e = key["e"]
+        .as_str()
+        .and_then(base64url_decode)
+        .ok_or(ERR_OIDC_UNKNOWN_KID)?;
+    let payload_bytes = base64url_decode(parts[1]).ok_or(ERR_OIDC_MALFORMED)?;
+    let signature = base64url_decode(parts[2]).ok_or(ERR_OIDC_MALFORMED)?;
+    let public_key = ring::signature::UnparsedPublicKey::new(
+        &ring::signature::RSA_PKCS1_2048_8192_SHA256,
+        rsa_public_key_der(&n, &e),
+    );
+    public_key
+        .verify(format!("{}.{}", parts[0], parts[1]).as_bytes(), &signature)
+        .map_err(|_| ERR_OIDC_SIGNATURE_INVALID)?;
+    let claims: serde_json::Value =
+        serde_json::from_slice(&payload_bytes).map_err(|_| ERR_OIDC_MALFORMED)?;
+    if claims["iss"].as_str() != Some(GITHUB_OIDC_ISSUER) {
+        return Err(ERR_OIDC_ISSUER_INVALID.to_string());
+    }
+    let audience_ok = match &claims["aud"] {
+        serde_json::Value::String(a) => a == expected_audience,
+        serde_json::Value::Array(list) => {
+            list.iter().any(|a| a.as_str() == Some(expected_audience))
+        }
+        _ => false,
+    };
+    if !audience_ok {
+        return Err(ERR_OIDC_AUDIENCE_INVALID.to_string());
+    }
+    // Folga de 60s pra relógios desencontrados; o GitHub cunha o
+    // token no próprio run, então a janela é a do run.
+    const LEEWAY: i64 = 60;
+    let exp = claims["exp"].as_i64().ok_or(ERR_OIDC_MALFORMED)?;
+    if exp <= now {
+        return Err(ERR_OIDC_EXPIRED.to_string());
+    }
+    let iat = claims["iat"].as_i64().ok_or(ERR_OIDC_MALFORMED)?;
+    if iat > now + LEEWAY {
+        return Err(ERR_OIDC_EXPIRED.to_string());
+    }
+    if let Some(nbf) = claims["nbf"].as_i64() {
+        if nbf > now + LEEWAY {
+            return Err(ERR_OIDC_EXPIRED.to_string());
+        }
+    }
+    let claim_str = |name: &str| {
+        claims[name]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .map(|s| s.to_string())
+            .ok_or_else(|| ERR_OIDC_MALFORMED.to_string())
+    };
+    Ok(GithubOidcClaims {
+        repository: claim_str("repository")?,
+        sha: claim_str("sha")?,
+        jti: claim_str("jti")?,
+        exp,
+        iat,
+        workflow_ref: claim_str("workflow_ref")?,
+        job_workflow_ref: claims["job_workflow_ref"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .map(|s| s.to_string()),
+        event_name: claim_str("event_name")?,
+    })
+}
+
+/// Confere o vínculo dos claims com o manifesto: o token é do
+/// repo e do SHA do manifesto, nasceu no workflow de CI dele e num
+/// evento `push` (tag chega como `push`). Recusa nomeada por campo.
+pub fn check_oidc_manifest_binding(
+    claims: &GithubOidcClaims,
+    facts: &CiReadyFacts,
+) -> Result<(), String> {
+    if claims.repository != facts.repo_full_name {
+        return Err(ERR_OIDC_REPO_MISMATCH.to_string());
+    }
+    if claims.sha != facts.sha {
+        return Err(ERR_OIDC_SHA_MISMATCH.to_string());
+    }
+    let workflow_prefix = format!("{}/.github/workflows/ci.yml@", facts.repo_full_name);
+    if !claims.workflow_ref.starts_with(&workflow_prefix) {
+        return Err(ERR_OIDC_WORKFLOW_MISMATCH.to_string());
+    }
+    if let Some(job_ref) = &claims.job_workflow_ref {
+        if !job_ref.starts_with(&workflow_prefix) {
+            return Err(ERR_OIDC_WORKFLOW_MISMATCH.to_string());
+        }
+    }
+    if claims.event_name != "push" {
+        return Err(ERR_OIDC_EVENT_MISMATCH.to_string());
+    }
+    Ok(())
+}
+
 /// Núcleo do handler da notificação explícita, sem extractors:
-/// fail-closed sem segredo (503), 401 sem assinatura válida, 400
-/// com o erro nomeado quando o manifesto é recusado na borda, 202
-/// com a decisão no resto.
+/// 401 com o erro nomeado pras recusas OIDC (sem token, token
+/// inválido, vínculo quebrado, replay), 503 com o JWKS
+/// indisponível, 400 com o erro nomeado quando o manifesto é
+/// recusado na borda, 202 com a decisão no resto. Sem token OIDC
+/// válido nada é aceito — o HMAC antigo não é fallback.
 pub fn handle_ci_ready_webhook(
     state: &Arc<AppState>,
-    secret: Option<&str>,
-    signature: Option<&str>,
+    authorization: Option<&str>,
     body: &[u8],
+    jwks_source: &dyn JwksSource,
+    now: i64,
 ) -> (StatusCode, Option<CiReadyDecision>, Option<String>) {
-    let Some(secret) = secret.filter(|s| !s.trim().is_empty()) else {
-        return (StatusCode::SERVICE_UNAVAILABLE, None, None);
+    let Some(authorization) = authorization.filter(|a| !a.trim().is_empty()) else {
+        return (
+            StatusCode::UNAUTHORIZED,
+            None,
+            Some(ERR_OIDC_MISSING.to_string()),
+        );
     };
-    if !verify_github_signature(secret, body, signature) {
-        return (StatusCode::UNAUTHORIZED, None, None);
+    let Some(token) = authorization
+        .strip_prefix("Bearer ")
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+    else {
+        return (
+            StatusCode::UNAUTHORIZED,
+            None,
+            Some(ERR_OIDC_MALFORMED.to_string()),
+        );
+    };
+    // JWKS com cache; `kid` fora do cache força uma rebusca — é a
+    // rotação de chaves do GitHub, não erro.
+    let mut jwks = match jwks_source.jwks(false) {
+        Ok(doc) => doc,
+        Err(_) => {
+            return (
+                StatusCode::SERVICE_UNAVAILABLE,
+                None,
+                Some(ERR_OIDC_JWKS_UNAVAILABLE.to_string()),
+            )
+        }
+    };
+    if let Some(kid) = oidc_token_kid(token) {
+        if !jwks_has_kid(&jwks, &kid) {
+            match jwks_source.jwks(true) {
+                Ok(doc) => jwks = doc,
+                Err(_) => {
+                    return (
+                        StatusCode::SERVICE_UNAVAILABLE,
+                        None,
+                        Some(ERR_OIDC_JWKS_UNAVAILABLE.to_string()),
+                    )
+                }
+            }
+        }
     }
+    let claims = match validate_github_oidc_token(token, &jwks, CI_READY_OIDC_AUDIENCE, now) {
+        Ok(claims) => claims,
+        Err(e) => return (StatusCode::UNAUTHORIZED, None, Some(e)),
+    };
     let Ok(payload) = serde_json::from_slice::<serde_json::Value>(body) else {
         return (
             StatusCode::BAD_REQUEST,
@@ -653,6 +1027,23 @@ pub fn handle_ci_ready_webhook(
         Ok(facts) => facts,
         Err(e) => return (StatusCode::BAD_REQUEST, None, Some(e)),
     };
+    if let Err(e) = check_oidc_manifest_binding(&claims, &facts) {
+        return (StatusCode::UNAUTHORIZED, None, Some(e));
+    }
+    // Replay: o `jti` aceito fica registrado até o `exp` do token;
+    // o mesmo token não autentica duas notificações.
+    {
+        let mut seen = state.ci_ready_oidc_jti.write().unwrap();
+        seen.retain(|_, exp| *exp > now);
+        if seen.contains_key(&claims.jti) {
+            return (
+                StatusCode::UNAUTHORIZED,
+                None,
+                Some(ERR_OIDC_REPLAY.to_string()),
+            );
+        }
+        seen.insert(claims.jti.clone(), claims.exp);
+    }
     let decision = process_ci_ready_notification(state, &facts);
     if let CiReadyDecision::Ignore(reason) = &decision {
         eprintln!(

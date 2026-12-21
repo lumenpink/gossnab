@@ -363,4 +363,8 @@ pub struct AppState {
     pub ci_runs_cache: std::sync::RwLock<Option<(std::time::Instant, CiRunsResponse)>>,
     pub ci_runs_dirty_repos: std::sync::RwLock<std::collections::HashSet<String>>,
     pub ci_reconcile: std::sync::RwLock<CiReconcileState>,
+    /// Registro anti-replay do `ci_ready` (Ticket #119): `jti` dos
+    /// tokens OIDC já aceitos, cada um com o `exp` dele — a entrada
+    /// só vale enquanto o token estiver na janela de validade.
+    pub ci_ready_oidc_jti: std::sync::RwLock<HashMap<String, i64>>,
 }

@@ -1,6 +1,6 @@
 [package]
 name = "gossnab"
-version = "0.2.0-dev.139+20261221.06efa6e"
+version = "0.2.0-dev.147+20261221.bf1bfee"
 edition = "2021"
 description = "Fonte Unica da Verdade de Releases, Artefatos de Staging e Fila Integrada de CI/CD"
 license = "GPL-3.0"
@@ -17,6 +17,7 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 chrono = { version = "0.4", features = ["serde"] }
 sha2 = "0.11"
+ring = "0.17"
 uuid = { version = "1.8", features = ["v4", "serde"] }
 clap = { version = "4.5", features = ["derive", "env"] }
 ureq = { version = "3.4", features = ["json", "platform-verifier"] }
@@ -37,6 +38,7 @@ name = "gossnabd"
 path = "src/bin/gossnabd.rs"
 
 [dev-dependencies]
+ring = "0.17"
 tower = { version = "0.4", features = ["util"] }
 http-body-util = "0.1"
 tempfile = "3"

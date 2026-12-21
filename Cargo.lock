@@ -657,13 +657,14 @@ dependencies = [
 
 [[package]]
 name = "gossnab"
-version = "0.2.0-dev.131+20261220.5cfd395"
+version = "0.2.0-dev.147+20261221.bf1bfee"
 dependencies = [
  "axum",
  "chrono",
  "clap",
  "crossterm",
  "http-body-util",
+ "ring",
  "rusqlite",
  "serde",
  "serde_json",
