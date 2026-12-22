@@ -47,12 +47,8 @@ fn test_dockerfile_and_compose_manifest_conformance() {
     // dentro do contêiner na delivery mobile; zipalign, aapt2 e
     // apksigner explícitos na imagem, nunca resíduo da camada gravável.
     assert!(
-        dockerfile.contains("zipalign"),
-        "Dockerfile deve instalar o zipalign para a delivery mobile (kombinat#75)"
-    );
-    assert!(
-        dockerfile.contains("aapt"),
-        "Dockerfile deve instalar o pacote aapt, que fornece o aapt2 da delivery mobile (kombinat#75)"
+        dockerfile.contains("zipalign aapt"),
+        "Dockerfile deve instalar zipalign e aapt (aapt2) na linha de pacotes da imagem (kombinat#75)"
     );
     assert!(
         dockerfile.contains("apksigner.jar") && dockerfile.contains("/usr/local/bin/apksigner"),
