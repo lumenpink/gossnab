@@ -43,6 +43,27 @@ fn test_dockerfile_and_compose_manifest_conformance() {
         dockerfile.contains("api/packages/lumen/generic/kombinat/nightly/kn"),
         "Dockerfile deve baixar o binario real kn dos Generic Packages do Kombinat"
     );
+    // Contrato gossnab#129 (kombinat#75): o kn alinha e assina o APK
+    // dentro do contêiner na delivery mobile; zipalign, aapt2 e
+    // apksigner explícitos na imagem, nunca resíduo da camada gravável.
+    assert!(
+        dockerfile.contains("zipalign aapt"),
+        "Dockerfile deve instalar zipalign e aapt (aapt2) na linha de pacotes da imagem (kombinat#75)"
+    );
+    // E no estágio de produção, que é onde o kn roda — instalar só no
+    // builder não entrega a ferramenta à delivery.
+    let production_stage = dockerfile
+        .split("FROM debian:bookworm-slim")
+        .nth(1)
+        .expect("Dockerfile deve ter o estagio de producao debian:bookworm-slim");
+    assert!(
+        production_stage.contains("zipalign aapt"),
+        "zipalign e aapt devem estar instalados no estagio de producao, onde o kn roda (kombinat#75)"
+    );
+    assert!(
+        dockerfile.contains("apksigner.jar") && dockerfile.contains("/usr/local/bin/apksigner"),
+        "Dockerfile deve declarar o apksigner (jar + wrapper) da delivery mobile (kombinat#75)"
+    );
 
     let compose = fs::read_to_string("compose.yaml")
         .expect("compose.yaml deve existir na raiz do repositorio");
