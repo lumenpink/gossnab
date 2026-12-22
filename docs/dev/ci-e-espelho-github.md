@@ -53,6 +53,27 @@ Jobs:
   notificação pós-verde segue o desenho do molde notify/OIDC — a
   adoção dele por repo é fatia separada deste contrato.
 
+## Ferramentas Android na imagem do gossnabd
+
+O `kn` roda dentro do contêiner do gossnabd e, na delivery mobile pra
+Pratilera, alinha e assina o APK no servidor (kombinat#75). Por isso a
+imagem carrega, **explícitos no `Dockerfile`** e no `PATH`, os três
+binários que o `kn` invoca pelo nome:
+
+- `apksigner` — jar versionado no repo (`apksigner.jar`) com o wrapper
+  `apksigner-wrapper.sh`, instalado em `/usr/local/bin/apksigner`
+  sobre o JRE declarado na imagem.
+- `zipalign` — pacote Debian bookworm `zipalign`, que instala
+  `/usr/bin/zipalign`.
+- `aapt2` — pacote Debian bookworm `aapt`, que instala
+  `/usr/bin/aapt2`.
+
+Nada disso pode depender da camada gravável do contêiner: ferramenta
+que só existe porque um deploy anterior a instalou na mão some na
+recriação e a delivery volta a morrer com `ERR_ZIPALIGN_MISSING`,
+`ERR_AAPT2_MISSING` ou `ERR_APKSIGNER_MISSING`. O contrato é travado
+por `tests/container_conformance_test.rs` (gossnab#129).
+
 ## Deploy em casa
 
 Fora deste workflow: o nó de casa puxa a imagem publicada no GHCR e
