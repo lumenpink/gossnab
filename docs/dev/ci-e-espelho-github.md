@@ -36,8 +36,8 @@ Jobs:
   (arquivo `VERSION`, sem o metadado de build) e a tag `latest`.
   Autenticação com o `GITHUB_TOKEN` do run (`packages: write`), sem
   segredo de infra. O build-arg `KN_CACHEBUST` (sha + run id) força a
-  renovação do `kn` e do `cccp` que o `Dockerfile` baixa dos pacotes
-  genéricos públicos da Gambi.
+  renovação da camada de ferramentas externas (`kn` e `cccp`) no
+  `Dockerfile`.
 
 ## Desacoplamento (decisão dela, 2026-12-21)
 
@@ -73,6 +73,28 @@ que só existe porque um deploy anterior a instalou na mão some na
 recriação e a delivery volta a morrer com `ERR_ZIPALIGN_MISSING`,
 `ERR_AAPT2_MISSING` ou `ERR_APKSIGNER_MISSING`. O contrato é travado
 por `tests/container_conformance_test.rs` (gossnab#129).
+
+### Origem ancorada e guarda do binário `kn` (gossnab#128)
+
+O `Dockerfile` baixa o `kn` da release ancorada do `kombinat` no GitHub
+(padrão `KN_REPO=lumenpink/kombinat`, `KN_VERSION=v0.1.0`,
+`KN_URL=https://github.com/${KN_REPO}/releases/download/${KN_VERSION}/kn`,
+`KN_SHA256=54245f90a8d41bb21664dd4ffdf7ff6cde4552c8d3d126abf0a5d757589a49dc`),
+parametrizada por `ARG` para permitir override sem hardcode rígido.
+
+- **Alternativas descartadas:**
+  - Manter o Generic Package `kombinat/nightly` na Gambi: rota aposentada
+    (`kombinat#72`) e estagnada em `0.1.0-dev.150`.
+  - Apontar para a tag `nightly` no GitHub: sem âncora na Gambi, o push
+    mirror poda a tag no espelho e converte a release em draft (`404`).
+  - Sobrescrever `/usr/local/bin/kn` na camada gravável em produção:
+    recriação do contêiner reverte silenciosamente para a versão da imagem.
+- **Guarda de defasagem no build:** logo após baixar e dar permissão de
+  execução ao `/usr/local/bin/kn`, o `Dockerfile` executa
+  `/usr/local/bin/kn --version`, falha explicitamente se o marcador
+  `ERR_ZIPALIGN_MISSING` (`kombinat#75`) estiver ausente no binário e,
+  quando `KN_SHA256` estiver preenchido, valida o checksum SHA-256. Assim
+  nenhum build futuro passa silenciosamente com `kn` pré-`kombinat#75`.
 
 ## Deploy em casa
 
