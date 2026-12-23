@@ -40,8 +40,20 @@ fn test_dockerfile_and_compose_manifest_conformance() {
         "Dockerfile nao deve mascarar o proprio binario gossnab como /usr/local/bin/kn"
     );
     assert!(
-        dockerfile.contains("api/packages/lumen/generic/kombinat/nightly/kn"),
-        "Dockerfile deve baixar o binario real kn dos Generic Packages do Kombinat"
+        !dockerfile.contains("api/packages/lumen/generic/kombinat/nightly/kn"),
+        "Dockerfile nao deve baixar kn da rota aposentada Generic Packages da Gambi (gossnab#128)"
+    );
+    assert!(
+        dockerfile.contains("ARG KN_REPO=lumenpink/kombinat")
+            && dockerfile.contains("ARG KN_VERSION=v0.1.0")
+            && dockerfile.contains("ARG KN_URL=")
+            && dockerfile.contains("releases/download/"),
+        "Dockerfile deve parametrizar e baixar o kn da release ancorada v0.1.0 do kombinat (gossnab#128)"
+    );
+    assert!(
+        dockerfile.contains("ERR_ZIPALIGN_MISSING")
+            && dockerfile.contains("/usr/local/bin/kn --version"),
+        "Dockerfile deve executar /usr/local/bin/kn --version e falhar o build se ERR_ZIPALIGN_MISSING (kombinat#75) estiver ausente (gossnab#128)"
     );
     // Contrato gossnab#129 (kombinat#75): o kn alinha e assina o APK
     // dentro do contêiner na delivery mobile; zipalign, aapt2 e
