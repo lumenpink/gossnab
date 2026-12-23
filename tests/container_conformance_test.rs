@@ -73,6 +73,12 @@ fn test_dockerfile_and_compose_manifest_conformance() {
         "zipalign e aapt devem estar instalados no estagio de producao, onde o kn roda (kombinat#75)"
     );
     assert!(
+        production_stage.contains("curl -fsSL \"${KN_URL}\" -o /usr/local/bin/kn")
+            && production_stage.contains("grep -qaF \"ERR_ZIPALIGN_MISSING\" /usr/local/bin/kn")
+            && production_stage.contains("sha256sum -c"),
+        "Aquisicao, guarda ERR_ZIPALIGN_MISSING e verificacao SHA-256 do kn devem rodar no estagio de producao (gossnab#128)"
+    );
+    assert!(
         dockerfile.contains("apksigner.jar") && dockerfile.contains("/usr/local/bin/apksigner"),
         "Dockerfile deve declarar o apksigner (jar + wrapper) da delivery mobile (kombinat#75)"
     );
