@@ -32,9 +32,25 @@ COPY apksigner.jar /usr/local/share/java/apksigner.jar
 COPY apksigner-wrapper.sh /usr/local/bin/apksigner
 RUN chmod +x /usr/local/bin/apksigner
 
+# Origem ancorada e guarda de defasagem do kn (gossnab#128 / kombinat#75):
+# - Default aponta para a release ancorada v0.1.0 do kombinat, com
+#   override possivel via KN_REPO / KN_VERSION / KN_URL e KN_SHA256.
+# - O build falha explicitamente se o binario nao tiver ERR_ZIPALIGN_MISSING.
+ARG KN_REPO=lumenpink/kombinat
+ARG KN_VERSION=v0.1.0
+ARG KN_URL="https://github.com/${KN_REPO}/releases/download/${KN_VERSION}/kn"
+ARG KN_SHA256="54245f90a8d41bb21664dd4ffdf7ff6cde4552c8d3d126abf0a5d757589a49dc"
 ARG KN_CACHEBUST=20261124
-RUN curl -fsSL https://gambi.2lp.in/api/packages/lumen/generic/kombinat/nightly/kn -o /usr/local/bin/kn && \
+RUN curl -fsSL "${KN_URL}" -o /usr/local/bin/kn && \
     chmod +x /usr/local/bin/kn && \
+    /usr/local/bin/kn --version && \
+    if ! grep -qaF "ERR_ZIPALIGN_MISSING" /usr/local/bin/kn; then \
+        echo "ERRO: kn embutido defasado — marcador ERR_ZIPALIGN_MISSING (kombinat#75) ausente em /usr/local/bin/kn" >&2; \
+        exit 1; \
+    fi && \
+    if [ -n "${KN_SHA256}" ]; then \
+        echo "${KN_SHA256}  /usr/local/bin/kn" | sha256sum -c -; \
+    fi && \
     curl -fsSL https://gambi.2lp.in/api/packages/lumen/generic/cccp/nightly/cccp -o /usr/local/bin/cccp && \
     chmod +x /usr/local/bin/cccp
 
