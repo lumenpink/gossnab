@@ -40,8 +40,20 @@ fn test_dockerfile_and_compose_manifest_conformance() {
         "Dockerfile nao deve mascarar o proprio binario gossnab como /usr/local/bin/kn"
     );
     assert!(
-        dockerfile.contains("api/packages/lumen/generic/kombinat/nightly/kn"),
-        "Dockerfile deve baixar o binario real kn dos Generic Packages do Kombinat"
+        !dockerfile.contains("api/packages/lumen/generic/kombinat/nightly/kn"),
+        "Dockerfile nao deve baixar kn da rota aposentada Generic Packages da Gambi (gossnab#128)"
+    );
+    assert!(
+        dockerfile.contains("ARG KN_REPO=lumenpink/kombinat")
+            && dockerfile.contains("ARG KN_VERSION=v0.1.0")
+            && dockerfile.contains("ARG KN_URL=")
+            && dockerfile.contains("releases/download/"),
+        "Dockerfile deve parametrizar e baixar o kn da release ancorada v0.1.0 do kombinat (gossnab#128)"
+    );
+    assert!(
+        dockerfile.contains("ERR_ZIPALIGN_MISSING")
+            && dockerfile.contains("/usr/local/bin/kn --version"),
+        "Dockerfile deve executar /usr/local/bin/kn --version e falhar o build se ERR_ZIPALIGN_MISSING (kombinat#75) estiver ausente (gossnab#128)"
     );
     // Contrato gossnab#129 (kombinat#75): o kn alinha e assina o APK
     // dentro do contêiner na delivery mobile; zipalign, aapt2 e
@@ -59,6 +71,14 @@ fn test_dockerfile_and_compose_manifest_conformance() {
     assert!(
         production_stage.contains("zipalign aapt"),
         "zipalign e aapt devem estar instalados no estagio de producao, onde o kn roda (kombinat#75)"
+    );
+    assert!(
+        production_stage.contains("ARG KN_SHA256=\"54245f90a8d41bb21664dd4ffdf7ff6cde4552c8d3d126abf0a5d757589a49dc\"")
+            && production_stage.contains("curl -fsSL \"${KN_URL}\" -o /usr/local/bin/kn")
+            && production_stage.contains("grep -qaF \"ERR_ZIPALIGN_MISSING\" /usr/local/bin/kn")
+            && production_stage.contains("exit 1")
+            && production_stage.contains("sha256sum -c"),
+        "Aquisicao, guarda ERR_ZIPALIGN_MISSING (fail-closed) e verificacao SHA-256 do kn devem rodar no estagio de producao (gossnab#128)"
     );
     assert!(
         dockerfile.contains("apksigner.jar") && dockerfile.contains("/usr/local/bin/apksigner"),
