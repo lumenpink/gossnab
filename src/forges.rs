@@ -1255,6 +1255,75 @@ impl ForgeClient {
         Ok(files)
     }
 
+    /// Lê o arquivo `VERSION` da branch `main` e o timestamp do commit
+    /// mais recente na `main` na forja Forgejo (Ticket #135).
+    /// Retorna `Ok(None)` quando o repositório não possui `VERSION` na raiz (HTTP 404).
+    pub fn fetch_repo_main_version(
+        &self,
+        host: &str,
+        owner: &str,
+        repo: &str,
+    ) -> Result<Option<(String, i64)>, String> {
+        let raw_url = format!(
+            "https://{}/api/v1/repos/{}/{}/raw/VERSION?ref=main",
+            host, owner, repo
+        );
+        let mut req = self.agent.get(&raw_url);
+        if let Some(token) = resolve_token_for_host(host, ForgeType::Forgejo) {
+            req = req.header("Authorization", format!("Bearer {}", token));
+        }
+        let version = match req.call() {
+            Ok(resp) => resp
+                .into_body()
+                .read_to_string()
+                .map_err(|e| format!("Falha ao ler VERSION em {}: {}", raw_url, e))?
+                .trim()
+                .to_string(),
+            Err(ureq::Error::StatusCode(404)) => return Ok(None),
+            Err(e) => {
+                return Err(format!(
+                    "Falha ao consultar VERSION em {}/{}: {}",
+                    owner, repo, e
+                ))
+            }
+        };
+        if version.is_empty() {
+            return Ok(None);
+        }
+
+        let branch_url = format!(
+            "https://{}/api/v1/repos/{}/{}/branches/main",
+            host, owner, repo
+        );
+        let mut breq = self
+            .agent
+            .get(&branch_url)
+            .header("Accept", "application/json");
+        if let Some(token) = resolve_token_for_host(host, ForgeType::Forgejo) {
+            breq = breq.header("Authorization", format!("Bearer {}", token));
+        }
+        let bresp = breq.call().map_err(|e| {
+            format!(
+                "Falha ao consultar branch main em {}/{}: {}",
+                owner, repo, e
+            )
+        })?;
+        let body: serde_json::Value = bresp
+            .into_body()
+            .read_json()
+            .map_err(|e| format!("Falha ao analisar JSON da branch main: {}", e))?;
+        let ts_str = body
+            .get("commit")
+            .and_then(|c| c.get("timestamp"))
+            .and_then(|t| t.as_str())
+            .ok_or_else(|| format!("Branch main de {}/{} sem commit.timestamp", owner, repo))?;
+        let commit_unix = chrono::DateTime::parse_from_rfc3339(ts_str)
+            .map_err(|e| format!("Timestamp inválido em {}/{}: {}", owner, repo, e))?
+            .timestamp();
+
+        Ok(Some((version, commit_unix)))
+    }
+
     /// Busca o catálogo público da Banca (Ticket #103) e devolve as
     /// entradas com o nome do arquivo entregue extraído da URL.
     pub fn fetch_banca_catalog(&self, catalog_url: &str) -> Result<Vec<BancaCatalogEntry>, String> {

@@ -28,6 +28,7 @@ pub enum ChannelKind {
 pub enum NotificationKind {
     DispatchFailed,
     RepeatedFailure,
+    PhantomVersion,
     DispatchStuck,
     ReconcileCycleError,
     CommonSuccess,
@@ -118,6 +119,23 @@ impl NotificationEvent {
         }
     }
 
+    pub fn phantom_version(app: &str, version: &str, age_secs: i64, at_unix: i64) -> Self {
+        Self {
+            kind: NotificationKind::PhantomVersion,
+            dispatch_id: None,
+            app: app.to_string(),
+            version: version.to_string(),
+            detail: format!(
+                "VERSION na main ({}) sem pacote publicado na forja há {} min (versão fantasma)",
+                version,
+                age_secs / 60
+            ),
+            detail_url: None,
+            success_count: 0,
+            at_unix,
+        }
+    }
+
     pub fn reconcile_cycle_error(detail: &str, at_unix: i64) -> Self {
         Self {
             kind: NotificationKind::ReconcileCycleError,
@@ -159,6 +177,12 @@ impl NotificationEvent {
             }
             NotificationKind::RepeatedFailure => {
                 format!("[Gossnab] falha repetida em {} {}", self.app, self.version)
+            }
+            NotificationKind::PhantomVersion => {
+                format!(
+                    "[Gossnab] versão fantasma em {} {} (sem pacote publicado)",
+                    self.app, self.version
+                )
             }
             NotificationKind::DispatchStuck => {
                 format!(
@@ -215,6 +239,9 @@ impl NotificationEvent {
             NotificationKind::RepeatedFailure => {
                 Some(format!("repeated:{}@{}", self.app, self.version))
             }
+            NotificationKind::PhantomVersion => {
+                Some(format!("phantom:{}@{}", self.app, self.version))
+            }
             _ => None,
         }
     }
@@ -224,6 +251,7 @@ impl NotificationEvent {
             self.kind,
             NotificationKind::DispatchFailed
                 | NotificationKind::RepeatedFailure
+                | NotificationKind::PhantomVersion
                 | NotificationKind::DispatchStuck
                 | NotificationKind::ReconcileCycleError
         )

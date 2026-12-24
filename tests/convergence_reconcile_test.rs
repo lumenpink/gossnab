@@ -212,3 +212,103 @@ fn test_filter_eligible_skips_obsolete_nightlies_and_repeated_failures() {
     assert_eq!(eligible[0].name, "mocambo");
     assert_eq!(eligible[0].version, "0.3.0-dev.94");
 }
+
+#[test]
+fn test_reconcile_same_app_new_version_after_three_failures_on_previous_version() {
+    let packages = vec![
+        ForgePackageItem {
+            id: 100,
+            name: "lacraia".to_string(),
+            version: "0.2.0-dev.390".to_string(),
+            pkg_type: "generic".to_string(),
+            html_url: "https://gambi.2lp.in/...".to_string(),
+            created_at: "2026-12-23T16:00:00Z".to_string(),
+        },
+        ForgePackageItem {
+            id: 101,
+            name: "lacraia".to_string(),
+            version: "0.2.0-dev.430".to_string(),
+            pkg_type: "generic".to_string(),
+            html_url: "https://gambi.2lp.in/...".to_string(),
+            created_at: "2026-12-24T13:00:00Z".to_string(),
+        },
+    ];
+
+    let mk_fail = |id: &str| DispatchRecord {
+        id: id.to_string(),
+        app: "lacraia".to_string(),
+        version: "0.2.0-dev.390".to_string(),
+        channel: "nightly".to_string(),
+        kind: "cd".to_string(),
+        command: None,
+        status: "failed".to_string(),
+        error_message: None,
+        log_output: None,
+        duration_ms: None,
+        created_at: "2026-12-23T17:00:00Z".to_string(),
+        updated_at: "2026-12-23T17:01:00Z".to_string(),
+    };
+
+    let existing_dispatches = vec![mk_fail("f1"), mk_fail("f2"), mk_fail("f3")];
+
+    let eligible = gossnab::convergence::filter_eligible_packages_to_reconcile(
+        &packages,
+        &existing_dispatches,
+    );
+
+    assert_eq!(eligible.len(), 1);
+    assert_eq!(eligible[0].name, "lacraia");
+    assert_eq!(eligible[0].version, "0.2.0-dev.430");
+}
+
+#[test]
+fn test_detect_phantom_versions_flags_only_after_build_window() {
+    use gossnab::convergence::{detect_phantom_versions, RepoHeadVersion};
+
+    let now = 1_766_580_000;
+    let window = 3600;
+    let heads = vec![
+        // Versão nova na main ainda dentro da janela de build (10 min atrás) -> não alarma
+        RepoHeadVersion {
+            repo: "lacraia".to_string(),
+            version: "0.2.0-dev.430".to_string(),
+            commit_unix: now - 600,
+        },
+        // Versão fantasma há 2 horas sem pacote correspondente -> alarma
+        RepoHeadVersion {
+            repo: "lauda".to_string(),
+            version: "0.6.0-dev.399".to_string(),
+            commit_unix: now - 7200,
+        },
+        // Versão antiga com pacote publicado -> não alarma
+        RepoHeadVersion {
+            repo: "mocambo".to_string(),
+            version: "0.3.0-dev.94".to_string(),
+            commit_unix: now - 7200,
+        },
+    ];
+    let packages = vec![
+        ForgePackageItem {
+            id: 1,
+            name: "lauda".to_string(),
+            version: "0.6.0-dev.380".to_string(),
+            pkg_type: "generic".to_string(),
+            html_url: "https://gambi.2lp.in/...".to_string(),
+            created_at: "2026-12-23T00:00:00Z".to_string(),
+        },
+        ForgePackageItem {
+            id: 2,
+            name: "mocambo".to_string(),
+            version: "0.3.0-dev.94".to_string(),
+            pkg_type: "generic".to_string(),
+            html_url: "https://gambi.2lp.in/...".to_string(),
+            created_at: "2026-12-23T00:00:00Z".to_string(),
+        },
+    ];
+
+    let findings = detect_phantom_versions(&heads, &packages, now, window);
+    assert_eq!(findings.len(), 1);
+    assert_eq!(findings[0].app, "lauda");
+    assert_eq!(findings[0].version, "0.6.0-dev.399");
+    assert_eq!(findings[0].age_secs, 7200);
+}
