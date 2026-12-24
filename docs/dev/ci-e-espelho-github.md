@@ -74,19 +74,26 @@ recriação e a delivery volta a morrer com `ERR_ZIPALIGN_MISSING`,
 `ERR_AAPT2_MISSING` ou `ERR_APKSIGNER_MISSING`. O contrato é travado
 por `tests/container_conformance_test.rs` (gossnab#129).
 
-### Origem ancorada e guarda do binário `kn` (gossnab#128)
+### Origem ancorada e guarda do binário `kn` (gossnab#128 / gossnab#133)
 
 O `Dockerfile` baixa o `kn` da release ancorada do `kombinat` no GitHub
-(padrão `KN_REPO=lumenpink/kombinat`, `KN_VERSION=v0.1.0`,
+(padrão `KN_REPO=lumenpink/kombinat`, `KN_VERSION=v0.1.1`,
 `KN_URL=https://github.com/${KN_REPO}/releases/download/${KN_VERSION}/kn`,
-`KN_SHA256=54245f90a8d41bb21664dd4ffdf7ff6cde4552c8d3d126abf0a5d757589a49dc`),
-parametrizada por `ARG` para permitir override sem hardcode rígido.
+`KN_SHA256=1898d3871d4ae5f6234d177c6cda03e921896a5b8c628c0c6283331db8b06df2`),
+parametrizada por `ARG` para permitir override sem hardcode rígido. A
+atualização de `v0.1.0` para `v0.1.1` (`gossnab#133`) incorpora a
+correção do `kombinat#93` no `kn` (mapeamento host→dono `gambi.2lp.in` →
+`lumen` no `publish-dev` e sanitização de credenciais embutidas nos erros
+de clone).
 
 - **Alternativas descartadas:**
   - Manter o Generic Package `kombinat/nightly` na Gambi: rota aposentada
     (`kombinat#72`) e estagnada em `0.1.0-dev.150`.
   - Apontar para a tag `nightly` no GitHub: sem âncora na Gambi, o push
     mirror poda a tag no espelho e converte a release em draft (`404`).
+  - Permanecer na `v0.1.0` ou omitir o `KN_SHA256` do `v0.1.1`: a
+    `v0.1.0` falha nos `publish-dev` montando `lumenpink` na Gambi; sem
+    `KN_SHA256` pinado perde-se a verificação determinística do binário.
   - Sobrescrever `/usr/local/bin/kn` na camada gravável em produção:
     recriação do contêiner reverte silenciosamente para a versão da imagem.
 - **Guarda de defasagem no build:** logo após baixar e dar permissão de

@@ -32,14 +32,14 @@ COPY apksigner.jar /usr/local/share/java/apksigner.jar
 COPY apksigner-wrapper.sh /usr/local/bin/apksigner
 RUN chmod +x /usr/local/bin/apksigner
 
-# Origem ancorada e guarda de defasagem do kn (gossnab#128 / kombinat#75):
-# - Default aponta para a release ancorada v0.1.0 do kombinat, com
+# Origem ancorada e guarda de defasagem do kn (gossnab#128 / gossnab#133 / kombinat#75 / kombinat#93):
+# - Default aponta para a release ancorada v0.1.1 do kombinat, com
 #   override possivel via KN_REPO / KN_VERSION / KN_URL e KN_SHA256.
 # - O build falha explicitamente se o binario nao tiver ERR_ZIPALIGN_MISSING.
 ARG KN_REPO=lumenpink/kombinat
-ARG KN_VERSION=v0.1.0
+ARG KN_VERSION=v0.1.1
 ARG KN_URL="https://github.com/${KN_REPO}/releases/download/${KN_VERSION}/kn"
-ARG KN_SHA256="54245f90a8d41bb21664dd4ffdf7ff6cde4552c8d3d126abf0a5d757589a49dc"
+ARG KN_SHA256="1898d3871d4ae5f6234d177c6cda03e921896a5b8c628c0c6283331db8b06df2"
 ARG KN_CACHEBUST=20261124
 RUN curl -fsSL "${KN_URL}" -o /usr/local/bin/kn && \
     chmod +x /usr/local/bin/kn && \
