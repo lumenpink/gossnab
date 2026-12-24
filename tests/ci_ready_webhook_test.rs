@@ -993,3 +993,59 @@ fn signature_segment_with_impossible_length_is_malformed() {
         err
     );
 }
+
+#[tokio::test]
+async fn ci_ready_dispatches_new_version_even_after_three_failures_on_previous_version() {
+    let (state, db, _dir) = state_with_catalog();
+    db.upsert_repos(&[RepoEntry {
+        name: "lacraia".to_string(),
+        forge: "gambi".to_string(),
+        slug: "lumen/lacraia".to_string(),
+        aliases: vec![],
+        description: String::new(),
+        topics: vec![],
+        license: "GPL-3.0".to_string(),
+        website: String::new(),
+        is_upstream: false,
+        is_mirror: false,
+        open_tickets: None,
+        ci_status: vec![],
+        canonical_url: None,
+        server_host: Some("gambi.2lp.in".to_string()),
+    }])
+    .expect("catálogo lacraia");
+    for i in 1..=3 {
+        db.insert_dispatch(&gossnab::models::DispatchRecord {
+            id: format!("disp-fail-{}", i),
+            app: "lacraia".to_string(),
+            version: "0.2.0-dev.390".to_string(),
+            channel: "nightly".to_string(),
+            kind: "cd".to_string(),
+            command: None,
+            status: "failed".to_string(),
+            error_message: Some("ERR_ZIPALIGN_MISSING".to_string()),
+            log_output: None,
+            duration_ms: None,
+            created_at: "2026-12-23T17:00:00Z".to_string(),
+            updated_at: "2026-12-23T17:01:00Z".to_string(),
+        })
+        .unwrap();
+    }
+
+    let payload = serde_json::json!({
+        "repo": "lumenpink/lacraia",
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "artifacts": [
+            {
+                "type": "apk",
+                "name": "lacraia-0.2.0-dev.430.apk",
+                "version": "0.2.0-dev.430",
+                "location": "https://gambi.2lp.in/api/packages/lumen/generic/lacraia/0.2.0-dev.430/lacraia-0.2.0-dev.430.apk",
+                "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+            }
+        ]
+    });
+    let facts = parse_ci_ready_notification(&payload).unwrap();
+    let decision = process_ci_ready_notification(&state, &facts);
+    assert!(matches!(decision, CiReadyDecision::Dispatch { .. }));
+}

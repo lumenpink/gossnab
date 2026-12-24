@@ -440,9 +440,133 @@ pub fn reconcile_forge_packages(
         }
     }
 
+    // Ticket #135: guarda contra versão fantasma (VERSION na main sem
+    // pacote publicado após a janela de build). Falha alto em log,
+    // notificação de prioridade alta e lista de erros do ciclo.
+    let build_window_secs: i64 = std::env::var("GOSSNAB_PHANTOM_VERSION_WINDOW_SECS")
+        .ok()
+        .and_then(|v| v.parse::<i64>().ok())
+        .unwrap_or(DEFAULT_PHANTOM_BUILD_WINDOW_SECS);
+    let app_repos = collect_app_repos_for_phantom_check(state, owner, &packages);
+    let mut repo_heads = Vec::new();
+    for repo in app_repos {
+        match client.fetch_repo_main_version(host, owner, &repo) {
+            Ok(Some((version, commit_unix))) => {
+                repo_heads.push(RepoHeadVersion {
+                    repo,
+                    version,
+                    commit_unix,
+                });
+            }
+            Ok(None) => {}
+            Err(err) => errors.push(err),
+        }
+    }
+    let now_unix = chrono::Utc::now().timestamp();
+    for finding in detect_phantom_versions(&repo_heads, &packages, now_unix, build_window_secs) {
+        let msg = format!(
+            "VERSÃO FANTASMA: {} @ {} está na main há {} min sem pacote publicado na forja",
+            finding.app,
+            finding.version,
+            finding.age_secs / 60
+        );
+        eprintln!("❌ [CONVERGÊNCIA/GUARDA] {}", msg);
+        let event = crate::notifications::NotificationEvent::phantom_version(
+            &finding.app,
+            &finding.version,
+            finding.age_secs,
+            now_unix,
+        );
+        crate::notifications::notify_and_log(&state.notifier, &event, now_unix);
+        errors.push(msg);
+    }
+
     Ok(ConvergenceReport {
         packages_scanned: packages.len(),
         dispatches_enqueued,
         errors,
     })
+}
+
+pub const DEFAULT_PHANTOM_BUILD_WINDOW_SECS: i64 = 3600;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RepoHeadVersion {
+    pub repo: String,
+    pub version: String,
+    pub commit_unix: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PhantomVersionFinding {
+    pub app: String,
+    pub version: String,
+    pub age_secs: i64,
+}
+
+/// Compara `VERSION` da `main` dos repos de app contra os pacotes
+/// publicados na forja. Versão na `main` sem pacote correspondente
+/// após `build_window_secs` é reportada como versão fantasma.
+pub fn detect_phantom_versions(
+    heads: &[RepoHeadVersion],
+    packages: &[ForgePackageItem],
+    now_unix: i64,
+    build_window_secs: i64,
+) -> Vec<PhantomVersionFinding> {
+    let mut findings = Vec::new();
+    for head in heads {
+        let ver = head.version.trim();
+        if ver.is_empty() {
+            continue;
+        }
+        let age_secs = now_unix.saturating_sub(head.commit_unix);
+        if age_secs < build_window_secs {
+            continue;
+        }
+        let published = packages
+            .iter()
+            .any(|p| p.name == head.repo && p.version == ver);
+        if !published {
+            findings.push(PhantomVersionFinding {
+                app: head.repo.clone(),
+                version: ver.to_string(),
+                age_secs,
+            });
+        }
+    }
+    findings
+}
+
+fn collect_app_repos_for_phantom_check(
+    state: &Arc<AppState>,
+    owner: &str,
+    packages: &[ForgePackageItem],
+) -> Vec<String> {
+    let mut names: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    let prefix = format!("{}/", owner);
+    if let Some(ref db) = state.db {
+        if let Ok(repos) = db.get_all_repos() {
+            for r in repos {
+                if !r.is_upstream && (r.slug.starts_with(&prefix) || !r.slug.contains('/')) {
+                    names.insert(r.name);
+                }
+            }
+        }
+    }
+    if names.is_empty() {
+        let catalog = state.catalog_repos.read().unwrap();
+        for r in catalog.values() {
+            if !r.is_upstream && (r.slug.starts_with(&prefix) || !r.slug.contains('/')) {
+                names.insert(r.name.clone());
+            }
+        }
+    }
+    for pkg in packages {
+        if pkg.pkg_type.eq_ignore_ascii_case("generic")
+            && !is_ignored_package_artifact(&pkg.name, &pkg.pkg_type, &pkg.version)
+        {
+            names.insert(pkg.name.clone());
+        }
+    }
+    names.into_iter().collect()
 }
