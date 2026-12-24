@@ -1,6 +1,6 @@
 [package]
 name = "gossnab"
-version = "0.2.0-dev.168+20261223.fe75476"
+version = "0.2.0-dev.169+20261224.39b92fb"
 edition = "2021"
 description = "Fonte Unica da Verdade de Releases, Artefatos de Staging e Fila Integrada de CI/CD"
 license = "GPL-3.0"
