@@ -15,8 +15,11 @@ FROM debian:bookworm-slim
 
 # zipalign e aapt (aapt2): ferramentas da delivery mobile do kn
 # (kombinat#75); apksigner entra pelo jar + wrapper versionados abaixo.
+# python3: a curadoria da Banca roda a receita em python
+# (scripts/banca_pipeline.py, kombinat#78) de dentro do kn — sem
+# ele o spawn morre em ENOENT e a curadoria nunca fecha (gossnab#139).
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates openssh-client curl git openjdk-17-jre-headless build-essential zipalign aapt && \
+    ca-certificates openssh-client curl git openjdk-17-jre-headless build-essential zipalign aapt python3 && \
     rm -rf /var/lib/apt/lists/* && \
     useradd -u 1000 -m appuser && \
     mkdir -p /data /usr/local/share/java && chown -R 1000:1000 /data
