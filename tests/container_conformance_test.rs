@@ -72,6 +72,14 @@ fn test_dockerfile_and_compose_manifest_conformance() {
         production_stage.contains("zipalign aapt"),
         "zipalign e aapt devem estar instalados no estagio de producao, onde o kn roda (kombinat#75)"
     );
+    // Contrato gossnab#139 (kombinat#97): a curadoria da Banca roda
+    // a receita em python (scripts/banca_pipeline.py) de dentro do
+    // kn — sem python3 no estágio de produção, o spawn morre em
+    // ENOENT e a curadoria nunca fecha limpa.
+    assert!(
+        production_stage.contains("aapt python3"),
+        "python3 deve estar instalado no estagio de producao, onde o kn roda a curadoria (gossnab#139)"
+    );
     assert!(
         production_stage.contains("ARG KN_SHA256=\"1898d3871d4ae5f6234d177c6cda03e921896a5b8c628c0c6283331db8b06df2\"")
             && production_stage.contains("curl -fsSL \"${KN_URL}\" -o /usr/local/bin/kn")
