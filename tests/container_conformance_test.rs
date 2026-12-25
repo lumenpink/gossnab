@@ -45,10 +45,10 @@ fn test_dockerfile_and_compose_manifest_conformance() {
     );
     assert!(
         dockerfile.contains("ARG KN_REPO=lumenpink/kombinat")
-            && dockerfile.contains("ARG KN_VERSION=v0.1.1")
+            && dockerfile.contains("ARG KN_VERSION=v0.1.2")
             && dockerfile.contains("ARG KN_URL=")
             && dockerfile.contains("releases/download/"),
-        "Dockerfile deve parametrizar e baixar o kn da release ancorada v0.1.1 do kombinat (gossnab#133)"
+        "Dockerfile deve parametrizar e baixar o kn da release ancorada v0.1.2 do kombinat (gossnab#142)"
     );
     assert!(
         dockerfile.contains("ERR_ZIPALIGN_MISSING")
@@ -81,12 +81,12 @@ fn test_dockerfile_and_compose_manifest_conformance() {
         "python3 deve estar instalado no estagio de producao, onde o kn roda a curadoria (gossnab#139)"
     );
     assert!(
-        production_stage.contains("ARG KN_SHA256=\"1898d3871d4ae5f6234d177c6cda03e921896a5b8c628c0c6283331db8b06df2\"")
+        production_stage.contains("ARG KN_SHA256=\"ec3ad3ab8db21e55339f6bc48423886bc82e717d736fd6e0dc97aef2a50900e3\"")
             && production_stage.contains("curl -fsSL \"${KN_URL}\" -o /usr/local/bin/kn")
             && production_stage.contains("grep -qaF \"ERR_ZIPALIGN_MISSING\" /usr/local/bin/kn")
             && production_stage.contains("exit 1")
             && production_stage.contains("sha256sum -c"),
-        "Aquisicao, guarda ERR_ZIPALIGN_MISSING (fail-closed) e verificacao SHA-256 do kn v0.1.1 devem rodar no estagio de producao (gossnab#133)"
+        "Aquisicao, guarda ERR_ZIPALIGN_MISSING (fail-closed) e verificacao SHA-256 do kn v0.1.2 devem rodar no estagio de producao (gossnab#142)"
     );
     assert!(
         dockerfile.contains("apksigner.jar") && dockerfile.contains("/usr/local/bin/apksigner"),
