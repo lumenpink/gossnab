@@ -454,6 +454,51 @@ pub struct RetryResponse {
     pub new_dispatch_id: String,
 }
 
+/// Argumentos do `kn` pra reexecução de um dispatch (gossnab#138).
+///
+/// O retry **rejoga o comando original** gravado no registro
+/// (`command`, a string `kn <args>` persistida na criação): é o único
+/// lugar onde a invocação verdadeira sobrevive. Reconstruir dos
+/// campos era o defeito — nos dispatches do ci_ready o campo
+/// `version` guarda o SHA do commit (chave de idempotência), então a
+/// reconstrução montava `kn delivery --version <SHA>` e a entrega
+/// morria em 404 (provado em produção, tulipa-infra#443).
+///
+/// Os comandos são montados pelo próprio `enqueue_and_spawn_kn` a
+/// partir de tokens simples (sem espaços nem aspas), então a divisão
+/// por espaços é exata. Registro sem comando gravado (legado) ou com
+/// comando inutilizável cai na reconstrução anterior.
+pub fn retry_kn_args(original: &crate::models::DispatchRecord) -> Vec<String> {
+    if let Some(command) = original.command.as_deref() {
+        if let Some(rest) = command.strip_prefix("kn ") {
+            let args: Vec<String> = rest.split_whitespace().map(|s| s.to_string()).collect();
+            if !args.is_empty() {
+                return args;
+            }
+        }
+    }
+    if original.kind == "bump" {
+        vec![
+            "cascade".to_string(),
+            "--kind".to_string(),
+            "cargo".to_string(),
+            "--package".to_string(),
+            original.app.clone(),
+            "--version".to_string(),
+            original.version.clone(),
+        ]
+    } else {
+        let workspace_task = crate::config::resolve_workspace_root()
+            .unwrap_or_else(|_| std::path::PathBuf::from("."));
+        crate::catalog::build_kn_dispatch_args(
+            &workspace_task,
+            &original.app,
+            &original.version,
+            &original.channel,
+        )
+    }
+}
+
 #[utoipa::path(
     post,
     path = "/api/v1/dispatches/{id}/retry",
@@ -475,26 +520,12 @@ pub async fn post_dispatch_retry(
         .and_then(|db| db.get_dispatch_by_id(&id).ok().flatten())
         .ok_or(StatusCode::NOT_FOUND)?;
 
+    let kn_args = retry_kn_args(&original);
+
     let app = original.app;
     let version = original.version;
     let channel = original.channel;
     let kind = original.kind;
-
-    let kn_args = if kind == "bump" {
-        vec![
-            "cascade".to_string(),
-            "--kind".to_string(),
-            "cargo".to_string(),
-            "--package".to_string(),
-            app.clone(),
-            "--version".to_string(),
-            version.clone(),
-        ]
-    } else {
-        let workspace_task = crate::config::resolve_workspace_root()
-            .unwrap_or_else(|_| std::path::PathBuf::from("."));
-        crate::catalog::build_kn_dispatch_args(&workspace_task, &app, &version, &channel)
-    };
 
     let new_dispatch_id = enqueue_and_spawn_kn(&state, &app, &version, &channel, &kind, kn_args);
 
