@@ -40,9 +40,9 @@ RUN chmod +x /usr/local/bin/apksigner
 #   override possivel via KN_REPO / KN_VERSION / KN_URL e KN_SHA256.
 # - O build falha explicitamente se o binario nao tiver ERR_ZIPALIGN_MISSING.
 ARG KN_REPO=lumenpink/kombinat
-ARG KN_VERSION=v0.1.2
+ARG KN_VERSION=v0.1.3
 ARG KN_URL="https://github.com/${KN_REPO}/releases/download/${KN_VERSION}/kn"
-ARG KN_SHA256="ec3ad3ab8db21e55339f6bc48423886bc82e717d736fd6e0dc97aef2a50900e3"
+ARG KN_SHA256="e3420ca84d3b1d8401c38a1d66f3173c01b342577fd5f6dc9656d4a28fe43fed"
 ARG KN_CACHEBUST=20261124
 RUN curl -fsSL "${KN_URL}" -o /usr/local/bin/kn && \
     chmod +x /usr/local/bin/kn && \
