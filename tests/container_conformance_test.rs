@@ -86,8 +86,8 @@ fn test_dockerfile_and_compose_manifest_conformance() {
     // keytool; sem ele, a assinatura cai no fallback simulado do
     // kombinat e o jar é publicado sem assinar.
     assert!(
-        production_stage.contains("openjdk-17-jdk-headless"),
-        "Dockerfile deve instalar openjdk-17-jdk-headless no estagio de producao: e o JDK que entrega o jarsigner da assinatura do index-v1.jar da Pratilera (gossnab#147)"
+        production_stage.contains("git openjdk-17-jdk-headless build-essential"),
+        "Dockerfile deve instalar openjdk-17-jdk-headless na linha de pacotes do estagio de producao: e o JDK que entrega o jarsigner da assinatura do index-v1.jar da Pratilera (gossnab#147)"
     );
     assert!(
         !production_stage.contains("openjdk-17-jre-headless"),
