@@ -18,8 +18,11 @@ FROM debian:bookworm-slim
 # python3: a curadoria da Banca roda a receita em python
 # (scripts/banca_pipeline.py, kombinat#78) de dentro do kn — sem
 # ele o spawn morre em ENOENT e a curadoria nunca fecha (gossnab#139).
+# jarsigner: assina o index-v1.jar da Pratilera na delivery do kn;
+# só existe no JDK headless — com o JRE ele some e a assinatura cai
+# no fallback simulado do kombinat, publicando sem assinar (gossnab#147).
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates openssh-client curl git openjdk-17-jre-headless build-essential zipalign aapt python3 && \
+    ca-certificates openssh-client curl git openjdk-17-jdk-headless build-essential zipalign aapt python3 && \
     rm -rf /var/lib/apt/lists/* && \
     useradd -u 1000 -m appuser && \
     mkdir -p /data /usr/local/share/java && chown -R 1000:1000 /data

@@ -74,6 +74,23 @@ recriação e a delivery volta a morrer com `ERR_ZIPALIGN_MISSING`,
 `ERR_AAPT2_MISSING` ou `ERR_APKSIGNER_MISSING`. O contrato é travado
 por `tests/container_conformance_test.rs` (gossnab#129).
 
+### `jarsigner`: o JDK headless na imagem (gossnab#147)
+
+Além do APK, o `kn` assina dentro do contêiner o `index-v1.jar` da
+Pratilera, e quem assina jar é o `jarsigner`. O `jarsigner` **só
+existe no JDK**: o pacote `openjdk-17-jre-headless` instala apenas
+`java` e `keytool`. Por isso o estágio de produção do `Dockerfile`
+declara **`openjdk-17-jdk-headless`** — que entrega o `jarsigner` e
+segue servindo de runtime pro jar do `apksigner`.
+
+Sem o `jarsigner`, a delivery da Pratilera do kombinat cai no
+fallback simulado e publica o `index-v1.jar` **sem assinatura** —
+foi o que congelou os clientes F-Droid/Droid-ify em 18/12/2026
+(sintoma no banca#145; a remoção do fallback é o kombinat#110). O
+contrato é travado por `tests/container_conformance_test.rs`
+(gossnab#147): JDK headless presente no estágio de produção e JRE
+headless ausente dele.
+
 ### Origem ancorada e guarda do binário `kn` (gossnab#128 / gossnab#133)
 
 O `Dockerfile` baixa o `kn` da release ancorada do `kombinat` no GitHub
