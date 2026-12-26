@@ -80,6 +80,19 @@ fn test_dockerfile_and_compose_manifest_conformance() {
         production_stage.contains("aapt python3"),
         "python3 deve estar instalado no estagio de producao, onde o kn roda a curadoria (gossnab#139)"
     );
+    // Contrato gossnab#147 (banca#145, kombinat#110): o kn assina o
+    // index-v1.jar da Pratilera com jarsigner dentro do contêiner.
+    // jarsigner só existe no JDK — o JRE headless traz só java e
+    // keytool; sem ele, a assinatura cai no fallback simulado do
+    // kombinat e o jar é publicado sem assinar.
+    assert!(
+        production_stage.contains("openjdk-17-jdk-headless"),
+        "Dockerfile deve instalar openjdk-17-jdk-headless no estagio de producao: e o JDK que entrega o jarsigner da assinatura do index-v1.jar da Pratilera (gossnab#147)"
+    );
+    assert!(
+        !production_stage.contains("openjdk-17-jre-headless"),
+        "Dockerfile nao deve instalar openjdk-17-jre-headless no estagio de producao: o JRE nao traz jarsigner e a assinatura da Pratilera cai no fallback simulado (gossnab#147)"
+    );
     assert!(
         production_stage.contains("ARG KN_SHA256=\"e3420ca84d3b1d8401c38a1d66f3173c01b342577fd5f6dc9656d4a28fe43fed\"")
             && production_stage.contains("curl -fsSL \"${KN_URL}\" -o /usr/local/bin/kn")
